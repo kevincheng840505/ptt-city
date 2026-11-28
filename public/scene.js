@@ -152,6 +152,7 @@ export function buildBorders(scene, map) {
   const geo = new THREE.BoxGeometry(1, 1, 1);
   const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.6 }), max);
   mesh.count = 0;
+  mesh.frustumCulled = false; // 數量會變，不要用一開始算好的包圍球裁掉
   scene.add(mesh);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   const dark = new THREE.Color('#3b3026'), hot = new THREE.Color('#e0442c');
@@ -248,6 +249,7 @@ export function buildTowers(scene, max = 160) {
   const roof = new THREE.InstancedMesh(tr(new THREE.ConeGeometry(2.1, 1.6, 4).rotateY(Math.PI / 4), 0, 6.3, 0), new THREE.MeshStandardMaterial({ roughness: 0.6 }), max);
   body.castShadow = roof.castShadow = true;
   body.count = roof.count = 0;
+  body.frustumCulled = roof.frustumCulled = false;
   scene.add(body, roof);
   const m = new THREE.Matrix4(), col = new THREE.Color();
   return {

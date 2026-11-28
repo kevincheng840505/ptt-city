@@ -479,7 +479,11 @@ async function connect() {
     for (const ev of st.recent.slice(-120)) queue.push(ev);
     const es = new EventSource('api/events');
     es.addEventListener('ptt', (m) => { const ev = JSON.parse(m.data); if (!ev.seed) queue.push(ev); });
-    es.addEventListener('boards', (m) => { if (!world) setupBoards(JSON.parse(m.data)); else world.pendingBoards = JSON.parse(m.data); });
+    es.addEventListener('boards', (m) => {
+      // 熱門看板名單會變：有新板加入或伺服器改成示範模式時重新開局，只是排名變動就沿用目前戰局
+      const list = JSON.parse(m.data);
+      if (!world || list.some((b) => world.war.boardIndex(b.name) === undefined)) setupBoards(list);
+    });
     es.addEventListener('mode', (m) => setMode(JSON.parse(m.data)));
   } catch {
     // 沒有後端（例如 GitHub Pages）：在瀏覽器裡跑示範資料

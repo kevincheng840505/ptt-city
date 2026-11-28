@@ -307,8 +307,9 @@ export function createWar({ map, boards, owner, capitals, opts = {} }) {
     const dt = Math.min(5, (now - lastTick) / 1000);
     lastTick = now;
     // 每日重置
-    const d = new Date(now);
-    const stamp = `${d.getFullYear()}-${d.getMonth()}-${d.getDate() - (d.getHours() < o.resetHour ? 1 : 0)}`;
+    // 早上 6 點前還算前一天：直接往回推 6 小時再取日期，跨月跨年也正確
+    const d = new Date(now - o.resetHour * 3600e3);
+    const stamp = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
     if (lastReset && stamp !== lastReset) resetMap();
     lastReset = stamp;
 
