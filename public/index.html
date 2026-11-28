@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PTT 視覺化城市</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Noto+Sans+TC:wght@500;700;900&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js", "three/addons/OrbitControls.js": "./vendor/OrbitControls.js", "three/addons/BufferGeometryUtils.js": "./vendor/BufferGeometryUtils.js" } }
+</script>
+</head>
+<body>
+<div id="app"></div>
+
+<header id="top">
+  <div class="brand">PTT 視覺化城市 <span id="mode" class="badge">連線中</span></div>
+  <div class="stats"><span id="statUsers">0</span> 位鄉民 · <span id="statEvents">0</span> 則動態 · <span id="statRate">0</span> 則/分</div>
+  <div class="actions">
+    <input id="search" placeholder="搜尋帳號並跟隨" autocomplete="off">
+    <button id="loginBtn">登入 PTT</button>
+  </div>
+</header>
+
+<aside id="rank" class="panel"><h3>城區繁華榜</h3><ol id="rankList"></ol></aside>
+<aside id="feed" class="panel"><h3>即時動態</h3><ul id="feedList"></ul></aside>
+<aside id="works" class="panel"><h3>🏗️ 熱門工地 <small>推文越多，樓蓋越高</small></h3><ol id="worksList"></ol></aside>
+
+<div id="card" class="panel hidden"></div>
+<div id="toast" class="hidden"></div>
+
+<div id="stars" title="畫面中心附近看板城區的繁華度"></div>
+<div id="radarWrap"><canvas id="radar" width="240" height="240"></canvas></div>
+<div id="area" class="hidden"><div class="area-name"></div><div class="area-sub"></div></div>
+<nav id="toolbar" aria-label="視角與圖層">
+  <button id="btnCity" class="on">城市視角</button>
+  <button id="btnStreet">街頭視角</button>
+  <button id="btnHeat">熱度圖</button>
+  <button id="btnNight">夜景</button>
+  <button id="rotL" title="向左轉 (Q)" aria-label="向左轉">⟲</button>
+  <button id="rotR" title="向右轉 (E)" aria-label="向右轉">⟳</button>
+</nav>
+<div id="keys">左鍵拖曳平移 · 右鍵旋轉 · 滾輪縮放 · WASD 移動 · Q/E 轉向</div>
+
+<div id="loginModal" class="modal hidden">
+  <form id="loginForm" class="panel">
+    <h3>登入 PTT 帳號</h3>
+    <p class="hint">瀏覽公開看板不需要登入。登入是用來確認你的身分，讓城市裡屬於你的 Q 版小人戴上皇冠、鏡頭自動跟著你。帳密只送到你自己電腦上的伺服器，驗證完就斷線，不會被儲存。</p>
+    <input id="loginId" placeholder="PTT 帳號" autocomplete="username" required>
+    <input id="loginPw" type="password" placeholder="密碼" autocomplete="current-password" required>
+    <div class="row"><button type="button" id="loginCancel">取消</button><button type="submit" id="loginSubmit">登入</button></div>
+    <p id="loginMsg" class="hint"></p>
+  </form>
+</div>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>
