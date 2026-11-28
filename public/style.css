@@ -120,8 +120,10 @@ button:hover { background: rgba(255,255,255,.12); }
 #rankList li:nth-child(n+11) { display: none; }
 #feedList li:nth-child(n+13) { display: none; }
 @media (max-width: 760px) {
-  #side { right: 12px; width: auto; top: auto; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); left: 132px; }
+  #side { left: 12px; right: 12px; width: auto; top: auto; bottom: calc(194px + env(safe-area-inset-bottom, 0px)); }
   #side .tabbody { max-height: 32vh; }
-  #side .tabs button { padding: 4px 6px; font-size: 12px; }
+  #side .tabs button { padding: 4px 6px; font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  #side .tabs .fold { flex: 0 0 28px; }
+  #side .tabbody { max-height: 26vh; }
   body:has(#card:not(.hidden)) :is(#radarWrap, #side, #area, #toast) { display: none !important; }
 }
