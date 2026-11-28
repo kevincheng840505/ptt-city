@@ -23,9 +23,19 @@
   </div>
 </header>
 
-<aside id="rank" class="panel"><h3>城區繁華榜</h3><ol id="rankList"></ol></aside>
-<aside id="feed" class="panel"><h3>即時動態</h3><ul id="feedList"></ul></aside>
-<aside id="works" class="panel"><h3>🏗️ 熱門工地 <small>推文越多，樓蓋越高</small></h3><ol id="worksList"></ol></aside>
+<aside id="side" class="panel">
+  <div class="tabs" role="tablist">
+    <button role="tab" data-tab="works" class="on">🏗️ 熱門工地</button>
+    <button role="tab" data-tab="rank">繁華榜</button>
+    <button role="tab" data-tab="feed">即時動態</button>
+    <button id="sideToggle" class="fold" aria-label="收合面板" title="收合／展開">▾</button>
+  </div>
+  <div class="tabbody">
+    <section id="works" class="tab"><p class="hint">推文越多，樓蓋越高。點一下飛過去看。</p><ol id="worksList"></ol></section>
+    <section id="rank" class="tab hidden"><ol id="rankList"></ol></section>
+    <section id="feed" class="tab hidden"><ul id="feedList"></ul></section>
+  </div>
+</aside>
 
 <div id="card" class="panel hidden"></div>
 <div id="toast" class="hidden"></div>

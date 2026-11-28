@@ -162,10 +162,10 @@ export function mergeBufs(list) {
 }
 
 // ---------- 建築外型 ----------
-const HOUSE_WALL = ['#f6e7c9', '#eed6b4', '#f3dcd4', '#e2ecd2', '#dbe6f1', '#fbf4e4', '#f1e2a8'];
-const HOUSE_ROOF = ['#c8553d', '#9d5b3b', '#4f6f94', '#6b8048', '#b86b3c', '#7c4f7a'];
-const APT_WALL = ['#efe3cc', '#e3c9b7', '#d8dde0', '#d3e0cc', '#f0d9a8', '#e9e4da', '#dccfe3', '#f6efe2', '#cfe0e8'];
-const GLASS_TINT = ['#d9ecff', '#cdeeea', '#e0e2f6', '#f0f5fa', '#d5e8d5', '#f5e6cf'];
+const HOUSE_WALL = ['#f3ead8', '#ece3d1', '#e7e4dd'];
+const HOUSE_ROOF = ['#b5574a', '#8f6a55', '#6d7681'];
+const APT_WALL = ['#efe8db', '#e6decf', '#dddcd6', '#e9e2d2'];
+const GLASS_TINT = ['#dce8f2', '#e6edf2', '#d8e2ea'];
 const pick = (r, a) => a[Math.floor(r() * a.length)];
 
 // 依目標樓層算出各段量體；built 是目前蓋到第幾層（可以是小數），done = 完工才加屋頂設備

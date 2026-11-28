@@ -6,7 +6,7 @@ import { KM, geo, DISTRICTS } from './taipeiMap.js';
 // ---------- 天空與日夜 ----------
 const SKY = {
   day: { top: '#3d86d6', horizon: '#d6e6f0', sun: ['#fff1dc', 2.6], hemi: ['#d6e8ff', '#7a8a62', 1.1], exposure: 1.0, glow: 0.12 },
-  night: { top: '#070d24', horizon: '#26304f', sun: ['#9fb4ff', 0.35], hemi: ['#5a6c9e', '#20202e', 0.55], exposure: 1.25, glow: 1 },
+  night: { top: '#14234d', horizon: '#4a4f78', sun: ['#b8c6ff', 0.7], hemi: ['#9fb0e0', '#4a3f3a', 1.0], exposure: 1.35, glow: 1 }, // 藍調時刻：保留建築輪廓，不要黑成一片
 };
 export function createSky(scene, renderer, { sun, hemi }) {
   const uni = { top: { value: new THREE.Color() }, horizon: { value: new THREE.Color() } };
