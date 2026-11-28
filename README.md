@@ -4,6 +4,8 @@
 
 ![城市總覽](docs/screenshots/overview.png)
 
+**線上示範：https://kevincheng840505.github.io/ptt-city/** （示範資料，不連 PTT；要看即時資料請照下面在自己電腦執行）
+
 ## 快速開始
 
 需要 Node.js 22 以上，不需要安裝任何套件。
