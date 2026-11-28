@@ -35,14 +35,12 @@ button { cursor: pointer; }
 button:hover { background: rgba(255,255,255,.12); }
 #loginBtn.me { border-color: #e3b341; color: #e3b341; }
 
-#rank { position: fixed; left: 12px; top: 76px; width: 230px; max-height: calc(100% - 360px); overflow: auto; padding: 12px; }
 #rankList { margin: 0; padding-left: 22px; font-size: 13px; }
 #rankList li { padding: 4px 0; cursor: pointer; }
 #rankList li:hover .name { color: var(--accent); }
 #rankList .bar { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #58a6ff, #f778ba); margin-top: 3px; }
 #rankList .meta { color: var(--dim); font-size: 11px; float: right; }
 
-#feed { position: fixed; right: 12px; top: 124px; width: 300px; max-height: calc(100% - 300px); overflow: hidden; padding: 12px; }
 #feedList { list-style: none; margin: 0; padding: 0; font-size: 13px; }
 #feedList li { padding: 5px 0; border-bottom: 1px solid var(--line); animation: fadein .4s; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 #feedList .b { color: var(--accent); }
@@ -56,7 +54,7 @@ button:hover { background: rgba(255,255,255,.12); }
 #card .close { float: right; }
 .hidden { display: none !important; }
 
-#toast { position: fixed; left: 50%; top: 196px; transform: translateX(-50%); padding: 8px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
+#toast { position: fixed; left: 50%; top: calc(80px + env(safe-area-inset-top, 0px)); max-width: calc(100% - 700px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transform: translateX(-50%); padding: 8px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
 
 .modal { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: grid; place-items: center; }
 .modal form { width: min(360px, calc(100% - 32px)); padding: 18px; display: flex; flex-direction: column; gap: 10px; }
@@ -66,48 +64,64 @@ button:hover { background: rgba(255,255,255,.12); }
 /* ---------- 遊戲 HUD ---------- */
 .brand, #area .area-sub, #toolbar button, #stars { font-family: "Bebas Neue", "Noto Sans TC", sans-serif; }
 .brand { font-family: "Noto Sans TC", sans-serif; font-weight: 900; letter-spacing: .02em; }
-#stars { position: fixed; right: 16px; top: 78px; font-size: 34px; letter-spacing: 2px; line-height: 1; user-select: none;
+#stars { position: fixed; left: max(20px, env(safe-area-inset-left, 0px)); bottom: calc(206px + env(safe-area-inset-bottom, 0px)); font-size: 22px; letter-spacing: 2px; line-height: 1; user-select: none;
   color: rgba(255,255,255,.25); -webkit-text-stroke: 1.5px #000; text-shadow: 0 2px 0 rgba(0,0,0,.4); }
 #stars .on { color: #ffd23f; }
 #stars .lbl { font-size: 14px; -webkit-text-stroke: 0; color: #fff; text-shadow: 0 1px 2px #000; margin-right: 6px; vertical-align: 8px; letter-spacing: .1em; }
-#radarWrap { position: fixed; left: max(16px, env(safe-area-inset-left, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); width: 240px; height: 240px;
+#radarWrap { position: fixed; left: max(16px, env(safe-area-inset-left, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); width: 180px; height: 180px;
   border-radius: 50%; box-shadow: 0 6px 24px rgba(0,0,0,.5); }
 #radar { width: 100%; height: 100%; display: block; }
 #area { position: fixed; right: 28px; bottom: 96px; text-align: right; pointer-events: none; transition: opacity .8s; }
 #area.hidden { display: block !important; opacity: 0; }
-#area .area-name { font-family: "Noto Sans TC", sans-serif; font-weight: 900; font-size: 64px; line-height: 1; color: #fff; transform: skewX(-8deg);
+#area .area-name { font-family: "Noto Sans TC", sans-serif; font-weight: 900; font-size: 44px; line-height: 1; color: #fff; transform: skewX(-8deg);
   -webkit-text-stroke: 2px #000; text-shadow: 3px 4px 0 rgba(0,0,0,.55); }
-#area .area-sub { margin-top: 6px; font-size: 22px; letter-spacing: .08em; color: #ffd23f; text-shadow: 0 2px 0 #000, 0 0 2px #000; }
+#area .area-sub { margin-top: 4px; font-size: 18px; letter-spacing: .08em; color: #ffd23f; text-shadow: 0 2px 0 #000, 0 0 2px #000; }
 #toolbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 4px; padding: 6px;
   background: linear-gradient(#f4f7fb, #d9e2ec); border: 1px solid #9fb0c2; border-radius: 14px; box-shadow: 0 6px 20px rgba(0,0,0,.35); }
 #toolbar button { color: #1f2f44; background: transparent; border: 1px solid transparent; border-radius: 10px; padding: 8px 14px; font-size: 18px; letter-spacing: .06em; }
 #toolbar button:hover { background: rgba(31,47,68,.08); }
 #toolbar button.on { background: #2f6fd6; color: #fff; border-color: #1f4fa3; }
 #toolbar button:focus-visible, .panel button:focus-visible { outline: 2px solid #ffd23f; outline-offset: 2px; }
-#keys { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(76px + env(safe-area-inset-bottom, 0px)); font-size: 12px; color: #fff; text-shadow: 0 1px 2px #000; pointer-events: none; opacity: .85; }
+#keys { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(76px + env(safe-area-inset-bottom, 0px)); font-size: 12px; color: #fff; text-shadow: 0 1px 2px #000; pointer-events: none; opacity: 0; animation: hint 12s ease-out; }
+@keyframes hint { 0%, 75% { opacity: .9; } 100% { opacity: 0; } }
 
 @media (max-width: 760px) {
-  #radarWrap { width: 130px; height: 130px; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+  #radarWrap { width: 110px; height: 110px; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
   #toolbar { left: 12px; right: 12px; transform: none; overflow-x: auto; }
   #toolbar button { padding: 6px 10px; font-size: 15px; white-space: nowrap; }
   #keys { display: none; }
-  #stars { top: auto; bottom: calc(80px + env(safe-area-inset-bottom, 0px)); font-size: 24px; }
+  #stars { display: none; }
   #area { bottom: 120px; right: 16px; }
   #area .area-name { font-size: 40px; }
-  #rank { display: none; }
-  #feed { top: auto; bottom: calc(220px + env(safe-area-inset-bottom, 0px)); left: auto; right: 12px; width: 58%; max-height: 24%; }
+  #toast { max-width: calc(100% - 24px); top: auto; bottom: calc(132px + env(safe-area-inset-bottom, 0px)); }
   .actions { margin-left: 0; width: 100%; }
   .actions input { flex: 1; min-width: 0; }
   #card { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
 }
 #toast.click { cursor: pointer; border-color: #ffb347; background: rgba(60,30,10,.92); }
-#works { position: fixed; left: 50%; transform: translateX(-50%); top: 76px; width: 440px; padding: 8px 12px; }
-#works h3 { margin: 0 0 4px; font-size: 13px; }
-#works h3 small { color: var(--dim); font-weight: 500; margin-left: 6px; }
 #worksList { margin: 0; padding-left: 18px; font-size: 12.5px; }
 #worksList li { padding: 3px 0; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #worksList li:hover { color: var(--accent); }
 #worksList .b { color: #ffb347; font-weight: 700; }
-#worksList .meta { color: var(--dim); font-size: 11px; float: right; }
+#worksList .meta { color: var(--dim); font-size: 11px; display: block; }
 #worksList .bar { height: 4px; border-radius: 2px; background: repeating-linear-gradient(135deg, #f2b705 0 6px, #333 6px 12px); margin-top: 2px; transition: width .5s; }
-@media (max-width: 760px) { #works { width: calc(100% - 24px); top: 64px; } }
+
+
+/* ---------- 合併側欄：熱門工地／繁華榜／即時動態 ---------- */
+#side { position: fixed; right: max(12px, env(safe-area-inset-right, 0px)); top: calc(76px + env(safe-area-inset-top, 0px)); width: 320px; padding: 6px; display: flex; flex-direction: column; }
+#side .tabs { display: flex; gap: 2px; }
+#side .tabs button { flex: 1; background: transparent; border: 1px solid transparent; color: var(--dim); font-size: 13px; padding: 6px 4px; border-radius: 8px; white-space: nowrap; }
+#side .tabs button.on { background: rgba(255,255,255,.1); color: var(--text); }
+#side .tabs .fold { flex: 0 0 32px; }
+#side .tabbody { max-height: min(46vh, 420px); overflow: auto; padding: 6px 6px 2px; }
+#side.collapsed .tabbody { display: none; }
+#side.collapsed .tabs .fold { transform: rotate(180deg); }
+#side .hint { margin-bottom: 4px; }
+#rankList li:nth-child(n+11) { display: none; }
+#feedList li:nth-child(n+13) { display: none; }
+@media (max-width: 760px) {
+  #side { right: 12px; width: auto; top: auto; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); left: 132px; }
+  #side .tabbody { max-height: 32vh; }
+  #side .tabs button { padding: 4px 6px; font-size: 12px; }
+  body:has(#card:not(.hidden)) :is(#radarWrap, #side, #area, #toast) { display: none !important; }
+}

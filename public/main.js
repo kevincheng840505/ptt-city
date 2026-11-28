@@ -85,6 +85,11 @@ function textSprite(text, { size = 28, color = '#fff', bg = 'rgba(10,14,28,.75)'
   sp.userData.h = h;
   return sp;
 }
+// 固定螢幕大小的標籤：不管鏡頭多近都不會變成巨大招牌（h = 佔畫面高度的比例）
+function screenSize(sp, h, parentScale = 1) {
+  sp.material.sizeAttenuation = false;
+  sp.scale.set((h * sp.userData.aspect) / parentScale, h / parentScale, 1);
+}
 function disposeSprite(sp) { sp.material.map.dispose(); sp.material.dispose(); }
 
 // ---------- 城區 ----------
@@ -131,7 +136,7 @@ class District {
     scene.add(this.group);
     const h = hash(this.name);
     this.hue = (h % 360) / 360;
-    this.zone = new THREE.Color().setHSL(this.hue, 0.5, 0.74); // 模擬城市的分區色
+    this.zone = new THREE.Color().setHSL(this.hue, 0.3, 0.82); // 模擬城市的分區色
     const zoneDark = new THREE.Color().setHSL(this.hue, 0.75, 0.5);
 
     // 街廓底座（人行道）＋分區外框
@@ -274,7 +279,7 @@ class District {
   updateSign() {
     if (this.sign) { this.group.remove(this.sign); disposeSprite(this.sign); }
     const recent = this.recentCount();
-    this.sign = textSprite(`${this.name}\n${this.area}區 · ${this.posts.size} 篇 · 5分鐘 ${recent} 則`, { size: 30, color: '#1d2433', bg: 'rgba(255,255,255,.92)', border: `hsl(${this.hue * 360},70%,50%)` });
+    this.sign = textSprite(`${this.name}\n${this.area}區 · ${recent} 則/5分`, { size: 30, color: '#1d2433', bg: 'rgba(255,255,255,.92)', border: `hsl(${this.hue * 360},70%,50%)` });
     const s = 9 + Math.sqrt(this.cells.length) * 2;
     this.sign.scale.set(s * this.sign.userData.aspect, s, 1);
     this.sign.position.copy(this.center).setY(this.signY ?? 30);
@@ -290,7 +295,7 @@ class District {
         let t = top.title;
         if (t.length > 20) t = t.slice(0, 19) + '…';
         this.topSign = textSprite(`🔥 ${t}\n推 ${top.pushes} · ${Math.round(top.built)} 樓`, { size: 24, color: '#fff', bg: 'rgba(200,60,40,.88)', pad: 8, radius: 8 });
-        this.topSign.scale.set(4.5 * this.topSign.userData.aspect, 4.5, 1);
+        screenSize(this.topSign, 0.045);
         this.topSign.userData.post = top;
         this.group.add(this.topSign);
       }
@@ -487,7 +492,7 @@ const chibis = new Map(); // id -> Chibi
 const pickables = [];
 const crownGeo = new THREE.ConeGeometry(0.5, 0.6, 5);
 const crownMat = new THREE.MeshStandardMaterial({ color: 0xffd34d, emissive: 0x996600, metalness: 0.6 });
-const CHIBI_SCALE = 2.6;
+const CHIBI_SCALE = 3.2;
 const haloGeo = new THREE.RingGeometry(0.9, 1.25, 24).rotateX(-Math.PI / 2);
 
 class Chibi {
@@ -519,7 +524,7 @@ class Chibi {
     this.lane = ((h >> 3) % 7 - 3) * 0.35; // 每個人走的位置略有不同，不會排成一直線
 
     this.label = textSprite(id, { size: 24, bg: 'rgba(0,0,0,.45)', pad: 6, radius: 6 });
-    this.label.scale.set(1.2 * this.label.userData.aspect, 1.2, 1);
+    screenSize(this.label, 0.022, CHIBI_SCALE);
     this.label.position.y = av.top * av.scale + 0.8;
     this.label.material.depthTest = false; // 被大樓擋住也看得到名字
     this.label.renderOrder = 10;
@@ -555,8 +560,7 @@ class Chibi {
     if (text.length > 22) text = text.slice(0, 21) + '…';
     this.bubble = textSprite(`${tag} ${text}`, { size: 26, color, bg: 'rgba(255,255,255,.92)', pad: 10, radius: 14 });
     this.bubble.material.color.set(0xffffff);
-    const s = 1.6;
-    this.bubble.scale.set(s * this.bubble.userData.aspect, s, 1);
+    screenSize(this.bubble, 0.03, this.group.scale.x);
     this.bubble.position.y = this.avatar.top * this.avatar.scale + 2.1;
     this.bubble.material.depthTest = false;
     this.bubble.renderOrder = 11;
@@ -698,7 +702,7 @@ function renderWorks() {
     if (p.recent.length >= 2) all.push(p);
   }
   all.sort((a, b) => b.recent.length - a.recent.length);
-  works = all.slice(0, 3);
+  works = all.slice(0, 5);
   $('worksList').innerHTML = works.map((p, k) => {
     const pct = Math.min(100, (p.built / Math.max(1, p.target)) * 100);
     const state = p.built < p.target ? `施工中 ${Math.floor(p.built)}/${p.target} 樓` : `${TIERS[tierOf(p.target)].name} ${p.target} 樓`;
@@ -707,6 +711,15 @@ function renderWorks() {
   }).join('') || '<li class="hint">等待推文湧入…</li>';
 }
 let works = [];
+// 側欄分頁：熱門工地／繁華榜／即時動態，可收合（手機預設收合）
+const side = $('side');
+if (innerWidth < 760) side.classList.add('collapsed');
+side.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => {
+  side.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('on', x === b));
+  for (const id of ['works', 'rank', 'feed']) $(id).classList.toggle('hidden', id !== b.dataset.tab);
+  side.classList.remove('collapsed');
+});
+$('sideToggle').onclick = () => side.classList.toggle('collapsed');
 $('worksList').addEventListener('click', (e) => {
   const li = e.target.closest('li[data-k]');
   const p = li && works[+li.dataset.k];
@@ -1034,13 +1047,31 @@ function loop() {
   cutaway.update(camera, controls.target, chase || followAlive); // 只有跟著小人時才把擋路的大樓變透明
   const camDist = camera.position.distanceTo(controls.target);
   for (const l of scenery.areaLabels) l.visible = camDist > 650;
+  // 標籤依距離與重要度顯示：拉遠只看到最熱鬧的幾區，拉近才看到附近細節，避免整片漂浮標籤
+  const tx = controls.target.x, tz = controls.target.z;
+  const near = (o, r) => Math.hypot(o.x - tx, o.z - tz) < r;
+  const signTop = camDist > 600 ? 6 : camDist > 250 ? 10 : 0;
+  const ranked = [...districts.values()].sort((a, b) => b.prosperity - a.prosperity);
+  const hotSet = new Set(works.slice(0, 3));
+  ranked.forEach((d, k) => {
+    if (!d.sign) return;
+    d.signShow = k < signTop || (camDist <= 250 && near(d.center, Math.max(160, camDist * 0.7)));
+  });
+  for (const l of streets.roadLabels) l.visible = !chase && camDist > 180 && camDist < 450;
+  let bubbles = 0;
+  for (const c of chibis.values()) {
+    const p = c.group.position;
+    const close = !chase ? camDist < 160 && near(p, camDist * 0.5) : p.distanceTo(camera.position) < 60;
+    c.label.visible = c === follow || !!c.crown || close;
+    if (c.bubble) c.bubble.visible = (c === follow || (close && bubbles < 5)) && ++bubbles > 0;
+  }
   for (const d of districts.values()) {
     if (d.sign) {
-      d.sign.visible = !chase && camDist > 90; // 街頭視角時看板會擋住整個畫面
+      d.sign.visible = !chase && camDist > 90 && d.signShow; // 街頭視角時看板會擋住整個畫面
       const k = Math.min(2.6, Math.max(0.45, camDist / 500)), s = (9 + Math.sqrt(d.cells.length) * 2) * k;
       d.sign.scale.set(s * d.sign.userData.aspect, s, 1);
     }
-    if (d.topSign) d.topSign.visible = !chase && camDist < 900;
+    if (d.topSign) d.topSign.visible = !chase && (hotSet.has(d.topSign.userData.post) ? camDist < 700 : camDist < 260 && near(d.center, 220));
   }
   if (now - lastHud > 66) { lastHud = now; updateHud(); }
   renderer.render(scene, camera);

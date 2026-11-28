@@ -198,7 +198,7 @@ export function buildStreets(scene, { CELL, DISTRICT, cells }) {
   const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.35, 0.45, 4, 6).translate(0, 2, 0), new THREE.MeshStandardMaterial({ color: 0x5a4030 }), trees.length);
   const crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.4, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, roughness: 0.9 }), trees.length);
   trees.forEach(([x, z], i) => {
-    const s = 0.8 + Math.random() * 0.5;
+    const s = 0.5 + Math.random() * 0.25;
     trunk.setMatrixAt(i, m4.compose(pos.set(x, 0, z), q.identity(), scl.setScalar(s)));
     crown.setMatrixAt(i, m4.compose(pos.set(x, 4.6 * s, z), q.setFromAxisAngle(up, Math.random() * 3), scl.set(s, s * 1.1, s)));
     crown.setColorAt(i, color.setHSL(0.26 + Math.random() * 0.08, 0.5, 0.34 + Math.random() * 0.12));
@@ -211,10 +211,10 @@ export function buildStreets(scene, { CELL, DISTRICT, cells }) {
   const pickRun = () => { let x = Math.random() * totalLen; for (const r of runs) if ((x -= r.b - r.a) < 0) return r; return runs[0]; };
   const segs = totalLen / CELL;
   const types = [
-    { geo: scooterGeo(), count: Math.min(700, Math.round(segs * 1.2)), lane: 6.3, speed: [13, 20], colors: ['#e94f86', '#3cb371', '#f2f2f2', '#2f4da0', '#f0c419', '#9aa0a8', '#c0392b', '#202124'] },
-    { geo: carGeo(false), count: Math.min(380, Math.round(segs * 0.5)), lane: 2.5, speed: [14, 20], colors: ['#f2f2f2', '#202124', '#9aa0a8', '#2f4da0', '#8b1e1e', '#c9c2b0'] },
-    { geo: carGeo(true), count: Math.min(220, Math.round(segs * 0.3)), lane: 2.5, speed: [15, 21], colors: ['#f6c600'] },
-    { geo: busGeo(), count: Math.min(70, Math.round(segs * 0.08)), lane: 2.5, speed: [9, 12], colors: ['#2f6fd6', '#d23b3b', '#2e9b62', '#e8e8e8'] },
+    { geo: scooterGeo(), count: Math.min(260, Math.round(segs * 0.45)), lane: 6.3, speed: [13, 20], colors: ['#e94f86', '#3cb371', '#f2f2f2', '#2f4da0', '#f0c419', '#9aa0a8', '#c0392b', '#202124'] },
+    { geo: carGeo(false), count: Math.min(160, Math.round(segs * 0.22)), lane: 2.5, speed: [14, 20], colors: ['#f2f2f2', '#202124', '#9aa0a8', '#2f4da0', '#8b1e1e', '#c9c2b0'] },
+    { geo: carGeo(true), count: Math.min(70, Math.round(segs * 0.1)), lane: 2.5, speed: [15, 21], colors: ['#f6c600'] },
+    { geo: busGeo(), count: Math.min(40, Math.round(segs * 0.05)), lane: 2.5, speed: [9, 12], colors: ['#2f6fd6', '#d23b3b', '#2e9b62', '#e8e8e8'] },
   ];
   const vehicles = [];
   for (const t of types) {
@@ -251,7 +251,7 @@ export function buildStreets(scene, { CELL, DISTRICT, cells }) {
   });
 
   // 路人
-  const TEMPLATES = 40, PER = 3;
+  const TEMPLATES = 40, PER = 2;
   const meshes = [];
   const total = roadCells.length * PER;
   for (let k = 0; k < TEMPLATES; k++) {
@@ -304,7 +304,8 @@ export function buildStreets(scene, { CELL, DISTRICT, cells }) {
     for (const im of meshes) im.instanceMatrix.needsUpdate = true;
   });
 
-  // 主要道路名稱（綠底路牌）
+  // 主要道路名稱（綠底路牌）：只在中等距離顯示
+  const roadLabels = [];
   for (const r of ROADS) {
     const line = r.axis === 'x' ? Math.round(geo(121.54, r.ll).z / CELL - 0.5) + 0.5 : Math.round(geo(r.ll, 25.05).x / CELL - 0.5) + 0.5;
     const a = r.axis === 'x' ? geo(r.from, r.ll).x : geo(r.ll, r.to).z;
@@ -315,10 +316,12 @@ export function buildStreets(scene, { CELL, DISTRICT, cells }) {
       if (r.axis === 'x') l.position.set(Math.round(s / CELL) * CELL, 9, line * CELL);
       else l.position.set(line * CELL, 9, Math.round(s / CELL) * CELL);
       root.add(l);
+      roadLabels.push(l);
     }
   }
 
   return {
+    roadLabels,
     update(dt, t, focus) { for (const u of updaters) u(dt, t, focus); },
   };
 }
@@ -378,7 +381,7 @@ export function buildFiller(scene, { CELL, DISTRICT, cells, hotspots }) {
   const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.3, 0.4, 2.4, 5).translate(0, 1.2, 0), new THREE.MeshStandardMaterial({ color: 0x7a5a3a }), Math.max(1, parkTrees.length));
   const crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, roughness: 0.9 }), Math.max(1, parkTrees.length));
   parkTrees.forEach(([x, z], i) => {
-    const sc = 0.8 + Math.random() * 0.6;
+    const sc = 0.55 + Math.random() * 0.35;
     trunk.setMatrixAt(i, m4.compose(pos.set(x, 0.7, z), q.identity(), scl.setScalar(sc)));
     crown.setMatrixAt(i, m4.compose(pos.set(x, 0.7 + 3.2 * sc, z), q.setFromAxisAngle(up, Math.random() * 3), scl.setScalar(sc)));
     crown.setColorAt(i, color.setHSL(0.25 + Math.random() * 0.08, 0.5, 0.36 + Math.random() * 0.12));
