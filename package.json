@@ -1,12 +1,12 @@
 {
   "name": "ptt-city",
   "version": "0.1.0",
-  "description": "PTT 3D 視覺化城市：看板是城區、鄉民是 Q 版小人",
+  "description": "PTT 板戰攻城：台灣島沙盤上，看板是陣營、鄉民是公仔小兵",
   "private": true,
   "engines": { "node": ">=22" },
   "scripts": {
     "start": "node server/index.js",
     "demo": "node server/index.js --demo",
-    "test": "node test/parse.test.js && node test/login.test.js"
+    "test": "node test/parse.test.js && node test/login.test.js && node --no-warnings test/war.test.mjs"
   }
 }
