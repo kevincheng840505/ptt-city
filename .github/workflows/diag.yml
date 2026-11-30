@@ -1,0 +1,13 @@
+name: Diag
+on: { push: { branches: [claude/project-thread-wmijuh] } }
+jobs:
+  d:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl -s https://api.ipify.org; echo
+          for ua in "Mozilla/5.0 (ptt-city visualizer; polite polling)" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"; do
+            echo "== $ua"; curl -s -o body.html -D - -A "$ua" -b over18=1 https://www.ptt.cc/bbs/hotboards.html | head -20; head -c 600 body.html; echo
+          done
+          echo "== term"; curl -s -o /dev/null -w "%{http_code}\n" https://term.ptt.cc/
+          echo "== index"; curl -s -o /dev/null -w "%{http_code}\n" -A "Mozilla/5.0" -b over18=1 https://www.ptt.cc/bbs/Gossiping/index.html
