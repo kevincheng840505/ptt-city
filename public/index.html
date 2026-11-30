@@ -3,50 +3,52 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PTT 板戰攻城</title>
+<title>PTT 爆文巨獸</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">
-{ "imports": { "three": "./vendor/three.module.js", "three/addons/OrbitControls.js": "./vendor/OrbitControls.js", "three/addons/BufferGeometryUtils.js": "./vendor/BufferGeometryUtils.js" } }
+{ "imports": { "three": "./vendor/three.module.js", "three/addons/OrbitControls.js": "./vendor/OrbitControls.js" } }
 </script>
 </head>
 <body>
 <div id="app"></div>
-<div id="vignette"></div>
+<div id="labels"></div>
+<div id="booms"></div>
+<div id="frame"></div>
 
-<header id="top">
-  <div class="brand">PTT 板戰攻城 <span id="mode" class="badge">連線中</span></div>
-  <div class="stats"><span id="statUsers">0</span> 位鄉民參戰 · <span id="statWars">0</span> 場戰事 · <span id="statRate">0</span> 則/分</div>
-  <div class="actions">
-    <button id="dirBtn" class="on">🎥 導播：開</button>
-    <button id="loginBtn">登入 PTT</button>
-  </div>
-</header>
+<header id="brand"><b>PTT 爆文巨獸</b> <span id="mode" class="badge">連線中</span></header>
+<div id="caption" class="cap hidden"></div>
 
-<div id="battles" aria-live="polite"></div>
+<div id="actions">
+  <button id="comicBtn">📰 漫畫戰報</button>
+  <button id="dirBtn" class="on">🎥 導播：開</button>
+  <button id="loginBtn">登入 PTT</button>
+</div>
 
-<aside id="rank" class="panel">
-  <h3>領土排行</h3>
-  <ol id="rankList"></ol>
-  <p id="rankNote"></p>
+<aside id="list" class="card">
+  <h4>現在城裡的怪獸</h4>
+  <ol id="monsters"></ol>
+  <p id="empty">城裡很安靜……等哪篇文被推爆</p>
 </aside>
 
-<div id="shot"></div>
+<div id="fight" class="card hidden"></div>
+<footer id="news" class="card">城市醒來中…</footer>
+<div id="detail" class="card hidden"></div>
+<div id="toast" class="card hidden"></div>
+<div id="help">拖曳旋轉 · 右鍵平移 · 滾輪縮放 · 點怪獸看文章 · 放手 15 秒後導播接手</div>
 
-<footer id="ticker">
-  <ol id="tickerPrev"></ol>
-  <div id="tickerNow">戰情室準備中…</div>
-</footer>
-
-<div id="card" class="panel hidden"></div>
-<div id="toast" class="hidden"></div>
-<div id="keys">拖曳旋轉 · 右鍵平移 · 滾輪縮放 · 點格子或公仔看詳情 · 放手 15 秒後導播接手</div>
+<div id="comic" class="modal hidden">
+  <div class="sheet">
+    <div class="head"><h2>整點漫畫戰報 <small id="comicWhen"></small></h2><button id="comicClose">✕</button></div>
+    <div id="panels"></div>
+  </div>
+</div>
 
 <div id="loginModal" class="modal hidden">
-  <form id="loginForm" class="panel">
+  <form id="loginForm" class="card">
     <h3>登入 PTT 帳號</h3>
-    <p class="hint">看戰況不需要登入。登入是用來確認你的身分，讓你的公仔戴上皇冠。帳密只送到你自己電腦上的伺服器，驗證完就斷線，不會被儲存。</p>
+    <p class="hint">看怪獸不需要登入。登入是用來確認你的身分，你推過的文變成怪獸時，你會是腳邊那個金色的小人。帳密只送到你自己電腦上的伺服器，驗證完就斷線，不會被儲存。</p>
     <input id="loginId" placeholder="PTT 帳號" autocomplete="username" required>
     <input id="loginPw" type="password" placeholder="密碼" autocomplete="current-password" required>
     <div class="row"><button type="button" id="loginCancel">取消</button><button type="submit" id="loginSubmit">登入</button></div>

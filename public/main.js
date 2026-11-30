@@ -1,435 +1,379 @@
-// PTT 板戰攻城 — 瀏覽器端主程式：資料來源、戰爭引擎、沙盤畫面、導播鏡頭、介面。
+// PTT 爆文巨獸 — 瀏覽器端主程式：漫畫風城市、巨獸、導播鏡頭、介面、資料來源。
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 import { DEMO_BOARDS, createDemo } from './demo.js';
-import { buildHexMap, assignBoards } from './hexmap.js';
-import { createWar } from './war.js';
-import { PALETTE, buildTable, buildHexes, buildBorders, buildCastle, makeLabel, buildTowers, cellTop } from './scene.js';
-import { buildSoldiers, buildHeroes, buildEffects } from './units.js';
+import { createKaiju, postUrl, cleanTitle } from './kaiju.js';
+import { createComic, toonGradient, LAYER_FX } from './comicfx.js';
+import { buildCity, districtCenter } from './city.js';
+import { createBeast, createCrack, createCrowd } from './beast.js';
 
 const $ = (id) => document.getElementById(id);
 const now = () => Date.now();
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const rand = (a, b) => a + Math.random() * (b - a);
 
 // ---------- 場景 ----------
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true });
 renderer.setPixelRatio(Math.min(2, devicePixelRatio));
 renderer.setSize(innerWidth, innerHeight);
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
 $('app').appendChild(renderer.domElement);
+const comic = createComic(renderer);
+comic.setSize(innerWidth, innerHeight);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#2a221c');
-scene.fog = new THREE.Fog('#2a221c', 700, 1500);
-const camera = new THREE.PerspectiveCamera(34, innerWidth / innerHeight, 1, 3000);
-
-const map = buildHexMap();
-const bounds = map.cells.reduce((b, c) => ({ minX: Math.min(b.minX, c.x), maxX: Math.max(b.maxX, c.x), minZ: Math.min(b.minZ, c.z), maxZ: Math.max(b.maxZ, c.z) }), { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity });
-const table = buildTable(scene, bounds);
-const CENTER = table.center;
-
-// 桌燈：暖色主光 + 柔和環境光
-scene.add(new THREE.HemisphereLight('#fff4e2', '#5a4634', 1.1));
-const lamp = new THREE.DirectionalLight('#ffe7c4', 2.3);
-lamp.position.set(CENTER.x - 160, 320, CENTER.z + 120);
-lamp.target.position.copy(CENTER);
-lamp.castShadow = true;
-lamp.shadow.mapSize.set(2048, 2048);
-const sc = lamp.shadow.camera;
-sc.left = -260; sc.right = 260; sc.top = 260; sc.bottom = -260; sc.near = 50; sc.far = 800;
-lamp.shadow.bias = -0.0005;
-lamp.shadow.normalBias = 0.6;
-scene.add(lamp, lamp.target);
-
-const hexes = buildHexes(scene, map);
-const borders = buildBorders(scene, map);
-const towerView = buildTowers(scene);
-const soldierView = buildSoldiers(scene);
-const heroView = buildHeroes(scene);
-const fx = buildEffects(scene);
+const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 5, 3000);
+camera.layers.enable(LAYER_FX);
+scene.add(new THREE.HemisphereLight('#fffaf0', '#8aa0c8', 1.5));
+const sun = new THREE.DirectionalLight('#ffffff', 2.4);
+sun.position.set(-120, 220, 90);
+scene.add(sun);
+const grad = toonGradient();
+const city = buildCity(scene, grad);
+const crowd = createCrowd(scene, grad);
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
 controls.maxPolarAngle = 1.25;
-controls.minDistance = 25;
-controls.maxDistance = 900;
-controls.target.copy(CENTER);
-camera.position.set(CENTER.x, 600, CENTER.z + 420);
+controls.minDistance = 40;
+controls.maxDistance = 700;
+camera.position.set(170, 230, 260);
+controls.target.set(0, 0, 0);
 
-// ---------- 看板與戰爭 ----------
-let world = null;
-const cellPos = (id, lift = 0) => { const c = map.cells[id]; return new THREE.Vector3(c.x, cellTop(c) + lift, c.z); };
+// 看板顏色：漫畫原色（紫色留給黑化）
+const PALETTE = ['#e8322b', '#1fa36b', '#ff8a1f', '#2f7de1', '#e8459a', '#0fb5b5', '#c9a400', '#7cc242'];
 const shortName = (b) => (b.title?.match(/\[(.+?)\]/) || [])[1]?.trim() || b.name;
+const STAGE = { egg: 0, young: 0.34, giant: 0.58 };
+const STAGE_NAME = { egg: '地裂', young: '幼獸', giant: '巨獸' };
 
-function colorBoards(boards, owner) {
-  const adj = boards.map(() => new Set());
-  for (const c of map.cells) for (const n of c.nb) if (owner[n] !== owner[c.id]) { adj[owner[c.id]].add(owner[n]); adj[owner[n]].add(owner[c.id]); }
-  const order = boards.map((_, i) => i).sort((a, b) => adj[b].size - adj[a].size);
-  const color = new Array(boards.length), used = new Array(PALETTE.length).fill(0);
-  for (const i of order) {
-    const bad = new Set([...adj[i]].map((j) => color[j]).filter((x) => x !== undefined));
-    let best = -1;
-    for (let k = 0; k < PALETTE.length; k++) if (!bad.has(k) && (best < 0 || used[k] < used[best])) best = k;
-    if (best < 0) best = used.indexOf(Math.min(...used));
-    color[i] = best; used[best]++;
-  }
-  return color.map((k) => PALETTE[k]);
-}
+let world = null;
+let allNames = new Set();
+const views = new Map(); // 怪獸 id → 畫面物件
+const knowsBoard = (name) => allNames.has(name);
 
 function setupBoards(list) {
-  const boards = list.map((b) => ({ ...b, short: shortName(b) }));
-  if (world) {
-    for (const c of world.castles) c.removeFromParent();
-    for (const l of world.labels) l.removeFromParent();
-    for (const h of heroView.list) h.dying = h.dying || 0.01;
-  }
-  const start = assignBoards(map, boards);
-  const war = createWar({ map, boards, ...start });
-  const colors = colorBoards(boards, start.owner);
-  const castles = [], labels = [];
-  boards.forEach((b, i) => {
-    const c = map.cells[start.capitals[i]];
-    const castle = buildCastle(colors[i]);
-    castle.position.set(c.x, cellTop(c), c.z);
-    castle.rotation.y = Math.random() * 0.6 - 0.3;
-    castle.scale.setScalar(1.25);
-    scene.add(castle);
-    castles.push(castle);
-    const label = makeLabel(b.short, b.short !== b.name ? b.name : '', colors[i]);
-    label.position.set(c.x, cellTop(c) + 13, c.z);
-    label.material.sizeAttenuation = false;
-    scene.add(label);
-    labels.push(label);
-  });
-  world = { boards, war, colors, castles, labels, towers: new Map(), seenHeroes: new Map(), soldierSlots: new Map() };
-  repaint();
+  allNames = new Set(list.map((b) => b.name));
+  const top = [...list].sort((a, b) => (b.nuser || 0) - (a.nuser || 0)).slice(0, 16).map((b) => ({ ...b, short: shortName(b) }));
+  for (const v of views.values()) removeView(v);
+  views.clear();
+  const districtOf = city.setBoards(top);
+  world = {
+    boards: top, districtOf,
+    engine: createKaiju({ boards: top }),
+    color: new Map(top.map((b, i) => [b.name, PALETTE[i % PALETTE.length]])),
+    short: new Map(top.map((b) => [b.name, b.short])),
+  };
+  renderList();
+}
+const feed = (ev, t) => { if (world) handle(world.engine.ingest(ev, t)); };
+const colorOf = (m) => (m.dark ? '#7b3fd6' : world.color.get(m.board) || '#e8322b');
+const nameOf = (m) => world.short.get(m.board) || m.board;
+
+// ---------- 怪獸畫面 ----------
+function spawnView(m) {
+  const c = districtCenter(world.districtOf.get(m.board) ?? 0);
+  const home = new THREE.Vector3(c.x + rand(-6, 6), 0, c.z + rand(-6, 6));
+  const color = world.color.get(m.board);
+  const crack = createCrack(color, grad);
+  crack.root.position.copy(home);
+  scene.add(crack.root);
+  const beast = createBeast(color, grad);
+  beast.root.position.copy(home);
+  beast.root.rotation.y = rand(0, Math.PI * 2);
+  scene.add(beast.root);
+  const tag = document.createElement('div');
+  tag.className = 'tag';
+  tag.onclick = () => showDetail(m.id);
+  $('labels').appendChild(tag);
+  const v = { m, beast, crack, tag, home, pos: home.clone(), target: null, scale: 0, wander: now() + rand(4e3, 9e3), crushAt: 0, heat: 0, koT: -1, sleepT: -1, crackFade: 0, hatched: m.stage !== 'egg' };
+  if (v.hatched) { beast.anim.rise = 0; v.scale = STAGE[m.stage]; city.crush(home.x, home.z, 14 * v.scale + 4, now()); }
+  beast.root.visible = v.hatched;
+  views.set(m.id, v);
+  return v;
 }
 
-function repaint() {
-  const { war, colors } = world;
-  map.cells.forEach((c, i) => hexes.setColor(i, colors[war.owner[i]], 0.18, c));
-  bordersDirty = true;
+function removeView(v) {
+  v.beast.root.removeFromParent();
+  v.crack.root.removeFromParent();
+  v.tag.remove();
 }
 
-let bordersDirty = true;
-function rebuildBorders() {
-  const hot = new Set([...world.war.fronts.keys()]);
-  borders.rebuild(world.war.owner, hot);
-  bordersDirty = false;
+function headPos(v, out = new THREE.Vector3()) {
+  if (!v.hatched) return out.copy(v.pos).setY(34);
+  return out.copy(v.pos).setY(Math.max(18, 66 * v.scale + 10));
 }
 
-// ---------- 把戰爭動作演出來 ----------
+// ---------- 狀聲字 ----------
+let lastBoom = 0;
+const tmp = new THREE.Vector3();
+function boom(text, pos, { size = 60, purple = false, force = false } = {}) {
+  const t = performance.now();
+  if (!force && t - lastBoom < 350) return;
+  lastBoom = t;
+  tmp.copy(pos).project(camera);
+  if (tmp.z > 1 || Math.abs(tmp.x) > 1.1 || Math.abs(tmp.y) > 1.1) return;
+  const el = document.createElement('div');
+  el.className = 'boom' + (purple ? ' purple' : '');
+  el.textContent = text;
+  el.style.left = `${(tmp.x * 0.5 + 0.5) * innerWidth}px`;
+  el.style.top = `${(-tmp.y * 0.5 + 0.5) * innerHeight}px`;
+  el.style.fontSize = `${innerWidth < 640 ? size * 0.6 : size}px`;
+  el.style.setProperty('--r', `${rand(-12, 8)}deg`);
+  $('booms').appendChild(el);
+  setTimeout(() => el.remove(), 1150);
+}
+
+// ---------- 把引擎的動作演出來 ----------
 function handle(actions) {
-  const shellTo = new Map();
   for (const a of actions) {
+    const v = a.m ? views.get(a.m.id) : null;
     switch (a.type) {
-      case 'shell': {
-        const rec = { flips: [] };
-        shellTo.set(a.to, rec);
-        fx.throw({ from: cellPos(a.from, 2.5), to: cellPos(a.to, 0.6), big: a.big, onHit: () => {
-          const p = cellPos(a.to);
-          fx.explode(p.x, p.y, p.z, a.big);
-          hexes.hurt(a.to);
-          for (const f of rec.flips) showFlip(f);
-        } });
+      case 'spawn': {
+        const nv = spawnView(a.m);
+        boom(a.m.stage === 'egg' ? '喀啦！' : '吼——！', headPos(nv), { size: 54 });
+        photo(`spawn:${a.m.id}`, nv);
         break;
       }
-      case 'flip': {
-        const rec = shellTo.get(a.cell);
-        if (rec) rec.flips.push(a); else showFlip(a);
+      case 'stage': {
+        if (!v) break;
+        if (!v.hatched) { v.hatched = true; v.beast.root.visible = true; v.beast.anim.rise = 0; v.crackFade = 0.001; }
+        v.beast.anim.roar = 1;
+        city.crush(v.pos.x, v.pos.z, 14 * STAGE[a.m.stage] + 4, now());
+        boom(a.m.stage === 'giant' ? '吼——！' : '破殼！', headPos(v), { size: a.m.stage === 'giant' ? 84 : 56, force: true });
+        if (a.m.stage === 'giant') { photo(`giant:${a.m.id}`, v, 1.6); director.cut(a.m.id); }
         break;
       }
-      case 'supply':
-        if (Math.random() < 0.35) fx.throw({ kind: 'supply', from: cellPos(a.from, 6), to: cellPos(a.to, 0.5), onHit: () => { const p = cellPos(a.to); fx.sparkle(p.x, p.y, p.z); } });
+      case 'dark':
+        if (!v) break;
+        v.beast.setDark(a.on);
+        if (a.on) { boom('黑化！', headPos(v), { size: 64, purple: true, force: true }); photo(`dark:${a.m.id}`, v, 1.2); }
         break;
-      case 'clash': {
-        const p = cellPos(a.from).lerp(cellPos(a.to), 0.5);
-        fx.dust(p.x, p.y, p.z);
+      case 'cheer': {
+        if (!v) break;
+        v.heat = Math.min(1, v.heat + 0.25);
+        const col = a.user && a.user === myId ? '#ffd23f' : a.tag === '噓' ? '#4a2a7a' : world.color.get(a.m.board);
+        if (a.user) crowd.add(a.user, a.m.id, col, now());
+        if (a.user && a.user === myId) toastMsg(`你的推文正在餵「${nameOf(a.m)}」的怪獸！`);
         break;
       }
-      case 'war':
-        bordersDirty = true;
-        director.alert({ kind: 'war', a: a.a, b: a.b });
+      case 'fight': {
+        const va = views.get(a.a.id), vb = views.get(a.b.id);
+        if (!va || !vb) break;
+        const mid = va.pos.clone().add(vb.pos).multiplyScalar(0.5);
+        const dir = vb.pos.clone().sub(va.pos).setY(0);
+        if (dir.lengthSq() < 1) dir.set(1, 0, 0);
+        dir.normalize();
+        const gap = 44 * (va.scale + vb.scale) + 4;
+        va.target = city.clamp(mid.clone().addScaledVector(dir, -gap / 2));
+        vb.target = city.clamp(mid.clone().addScaledVector(dir, gap / 2));
+        va.foe = vb; vb.foe = va;
+        boom('開打！', mid.setY(40), { size: 80, force: true });
+        director.cut(null);
+        setTimeout(() => photo(`fight:${a.a.id}`, va, 2.2, vb), 2500);
         break;
-      case 'peace':
-        bordersDirty = true;
+      }
+      case 'hit': {
+        const vf = views.get(a.from.id), vt = views.get(a.to.id);
+        if (!vf || !vt) break;
+        vf.beast.anim.punch = 1;
+        vt.beast.anim.hurt = 1;
+        const words = a.crit ? ['轟！', '暴怒！'] : ['碰！', '砰！', '啪！', '咚！'];
+        boom(words[Math.floor(Math.random() * words.length)], headPos(vt).add(tmp.set(rand(-6, 6), 0, rand(-6, 6))), { size: a.crit ? 72 : 54, purple: a.from.dark });
+        if (Math.random() < 0.25) city.crush(vt.pos.x + rand(-12, 12), vt.pos.z + rand(-12, 12), 7, now());
         break;
-      case 'hero':
-        director.alert({ kind: 'hero', cell: a.cell, board: a.board });
+      }
+      case 'ko': {
+        const vw = views.get(a.winner.id), vl = views.get(a.loser.id);
+        if (vl) { vl.koT = 0; vl.foe = null; boom('K.O.!', headPos(vl), { size: 96, force: true }); city.crush(vl.pos.x, vl.pos.z, 18, now()); }
+        if (vw) { vw.beast.anim.roar = 1; vw.foe = null; vw.target = vw.home.clone(); photo(`ko:${a.winner.id}`, vw, 1.8, vl); }
         break;
-      case 'reset':
-        repaint();
+      }
+      case 'draw':
+        for (const m of [a.a, a.b]) { const x = views.get(m.id); if (x) { x.foe = null; x.target = x.home.clone(); } }
         break;
-      case 'news':
-        ticker.push(a);
+      case 'leave': {
+        if (!v) break;
+        v.tag.remove();
+        if (v.koT < 0) { v.sleepT = 0; if (v.hatched) boom('Zzz…', headPos(v), { size: 46 }); }
+        v.leaving = true;
         break;
+      }
+      case 'news': setNews(a.text, a.m); break;
     }
   }
 }
 
-function showFlip(a) {
-  hexes.setColor(a.cell, world.colors[a.to], 0.18, map.cells[a.cell]);
-  hexes.pop(a.cell);
-  const p = cellPos(a.cell, 1);
-  fx.burst(p.x, p.y, p.z, world.colors[a.to], 16, 10);
-  bordersDirty = true;
+// ---------- 字幕列 ----------
+let newsPost = null;
+function setNews(text, m) {
+  const el = $('news');
+  el.textContent = text;
+  newsPost = m ? postUrl(m.post) : null;
+  el.classList.toggle('link', !!newsPost);
+  el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+}
+$('news').onclick = () => { if (newsPost) open(newsPost, '_blank', 'noopener'); };
+
+// ---------- 介面 ----------
+function stageLabel(m) { return (m.dark ? '黑化' : '') + STAGE_NAME[m.stage]; }
+function renderList() {
+  if (!world) return;
+  const ms = world.engine.monsters.sort((a, b) => b.pushes - a.pushes);
+  $('monsters').innerHTML = ms.map((m) => `<li data-id="${m.id}"><i style="background:${colorOf(m)}"></i><span class="nm">${esc(nameOf(m))}${esc(stageLabel(m))}</span><small>${m.pushes} 推${m.fighting ? ' ・ 對決中' : m.stage === 'egg' ? ' ・ 快孵化' : ''}</small></li>`).join('');
+}
+$('monsters').onclick = (e) => { const li = e.target.closest('li'); if (li) { director.focus(+li.dataset.id); showDetail(+li.dataset.id); } };
+
+function renderFight() {
+  const f = world?.engine.fight;
+  $('fight').classList.toggle('hidden', !f);
+  document.body.classList.toggle('fighting', !!f);
+  if (!f) return;
+  const side = (m, r) => `<div class="${r ? 'r' : ''}"><small>${esc(nameOf(m))}板 ・ ${esc(stageLabel(m))}</small><b>${esc(cleanTitle(m.title))}</b><div class="hp"><span style="width:${m.hp}%;background:${colorOf(m)}"></span></div></div>`;
+  $('fight').innerHTML = `<div class="row">${side(f.a)}<div class="vs">VS</div>${side(f.b, 1)}</div><p>每一個推 = 補血＋出拳 ・ 每一個噓 = 暴怒重擊，但自己也更脆 ・ 打太久雙方撤退</p>`;
 }
 
-// ---------- 每秒更新：小兵站位、英雄、塔樓 ----------
-function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; }
-const SLOT = [[0, 0], [2.4, 1.2], [-2.4, 1.2], [0, -2.6], [2.3, -1.3], [-2.3, -1.3]];
-const MAX_PER_BOARD = 16;
-
-function placeSoldiers() {
-  const { war, boards, colors } = world;
-  const want = new Map();
-  const own = war.owner;
-  boards.forEach((b, i) => {
-    const ids = war.soldiers(i).slice(-MAX_PER_BOARD);
-    if (!ids.length) return;
-    const fronts = war.frontsOf(i);
-    let spots = [];
-    if (fronts.length) {
-      for (const f of fronts) for (const [mine, theirs] of war.borderPairs(i, f.a === i ? f.b : f.a)) spots.push([mine, theirs]);
-    }
-    if (!spots.length) {
-      const cap = war.capitals[i];
-      spots = [cap, ...map.cells[cap].nb.filter((n) => own[n] === i)].map((c) => [c, -1]);
-    }
-    for (const id of ids) {
-      const h = hashStr(id);
-      const [cell, enemy] = spots[h % spots.length];
-      const c = map.cells[cell];
-      const [ox, oz] = SLOT[(h >>> 4) % SLOT.length];
-      const face = enemy >= 0 ? Math.atan2(map.cells[enemy].x - c.x, map.cells[enemy].z - c.z) : ((h >>> 9) % 628) / 100;
-      // 前線的人站在靠敵人那一側
-      const lean = enemy >= 0 ? 0.35 : 0;
-      const ex = enemy >= 0 ? (map.cells[enemy].x - c.x) * lean : 0, ez = enemy >= 0 ? (map.cells[enemy].z - c.z) * lean : 0;
-      const isCap = war.isCapital(cell) && enemy < 0;
-      want.set(id, { board: i, color: colors[i], x: c.x + ox * (isCap ? 1.9 : 1) + ex, y: cellTop(c), z: c.z + oz * (isCap ? 1.9 : 1) + ez, fight: enemy >= 0, face });
-    }
-  });
-  soldierView.sync(want);
+function renderTag(v) {
+  const m = v.m;
+  v.tag.classList.toggle('small', m.stage !== 'giant');
+  const hp = m.fighting ? `<div class="hp"><span style="width:${m.hp}%;background:${colorOf(m)}"></span></div>` : '';
+  const html = `<div class="hd"><i style="background:${colorOf(m)}"></i>${esc(nameOf(m))} ・ ${esc(stageLabel(m))}<b>${m.pushes} 推</b></div><div class="t">${esc(cleanTitle(m.title))}</div>${hp}`;
+  if (html !== v.tagHtml) { v.tag.innerHTML = html; v.tagHtml = html; }
 }
 
-function syncHeroes() {
-  const { war, colors, seenHeroes } = world;
-  const alive = new Set();
-  for (const h of war.heroes) {
-    const key = `${h.board}:${h.title}`;
-    alive.add(key);
-    const p = cellPos(h.cell);
-    let v = seenHeroes.get(key);
-    if (!v) { v = heroView.spawn({ key, x: p.x, y: p.y, z: p.z, color: colors[h.board], title: h.title }); seenHeroes.set(key, v); }
-    v.tx = p.x; v.ty = p.y; v.tz = p.z;
-  }
-  for (const [key, v] of seenHeroes) if (!alive.has(key)) { v.dying = v.dying || 0.01; seenHeroes.delete(key); }
+function showDetail(id) {
+  const m = world?.engine.monsters.find((x) => x.id === id);
+  if (!m) return;
+  const url = postUrl(m.post);
+  $('detail').innerHTML = `<h3><i style="display:inline-block;width:12px;height:12px;border-radius:50%;border:2px solid #111;background:${colorOf(m)}"></i> ${esc(nameOf(m))}板的${esc(stageLabel(m))}</h3>
+    <p>${esc(cleanTitle(m.title))}</p>
+    <p>${m.pushes} 推 ・ ${m.fans.size} 位鄉民在腳邊加油${m.wins ? ` ・ 打贏 ${m.wins} 場` : ''}</p>
+    ${m.quote ? `<p class="q">「推」${esc(m.quote)}</p>` : ''}
+    <div class="bar">${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">看原文 ↗</a>` : '<span style="color:#555;font-size:13px">示範資料沒有原文</span>'}<button style="margin-left:auto" id="detailClose">關閉</button></div>`;
+  $('detail').classList.remove('hidden');
+  $('detailClose').onclick = () => $('detail').classList.add('hidden');
 }
 
-function syncTowers() {
-  const { war, colors, towers } = world;
-  const list = [];
-  for (const [cell, t] of war.towers) {
-    if (!towers.has(cell + t.title)) towers.set(cell + t.title, performance.now());
-    const p = cellPos(cell);
-    list.push({ x: p.x, y: p.y, z: p.z, color: colors[t.board], born: towers.get(cell + t.title) });
-  }
-  if (towers.size > 400) towers.clear();
-  towerView.sync(list, performance.now());
+let toastT;
+function toastMsg(s, onclick = null) {
+  const el = $('toast');
+  el.textContent = s;
+  el.style.cursor = onclick ? 'pointer' : '';
+  el.onclick = onclick;
+  el.classList.remove('hidden');
+  clearTimeout(toastT);
+  toastT = setTimeout(() => el.classList.add('hidden'), 5000);
 }
 
-// ---------- 導播鏡頭 ----------
-const director = (() => {
-  let on = true, manualUntil = 0, until = 0, shot = null, alertQ = [], tourAz = 0, frontTurn = 0;
-  const desired = { target: CENTER.clone(), dist: 700, polar: 0.6, az: 0 };
-  controls.addEventListener('start', () => { manualUntil = performance.now() + 15000; setDirUi(); });
-
-  function frontCenter(f) {
-    const pairs = world.war.borderPairs(f.a, f.b);
-    if (!pairs.length) return null;
-    const v = new THREE.Vector3();
-    for (const [x, y] of pairs) { v.add(cellPos(x)); v.add(cellPos(y)); }
-    return v.divideScalar(pairs.length * 2);
-  }
-  function choose(t) {
-    const fronts = [...world.war.fronts.values()].sort((a, b) => b.heat - a.heat);
-    const al = alertQ.shift();
-    if (al) {
-      if (al.kind === 'hero') { shot = { kind: 'hero', target: cellPos(al.cell), dist: 115, polar: 0.9, label: `💥 ${world.boards[al.board].short} 英雄登場` }; until = t + 9000; return; }
-      const f = world.war.fronts.get(`${al.a}|${al.b}`);
-      const c = f && frontCenter(f);
-      if (c) { shot = { kind: 'war', target: c, dist: 130, polar: 0.9, label: `⚔ ${world.boards[f.a].short} 對 ${world.boards[f.b].short}` }; until = t + 9000; return; }
-    }
-    if (fronts.length && frontTurn % 4 !== 3) {
-      const f = fronts[frontTurn % Math.min(3, fronts.length)];
-      frontTurn++;
-      const c = frontCenter(f);
-      if (c) { shot = { kind: 'front', target: c, dist: 85 + Math.random() * 35, polar: 0.88 + Math.random() * 0.14, label: `前線：${world.boards[f.a].short} ⚔ ${world.boards[f.b].short}` }; until = t + 13000; return; }
-    }
-    frontTurn++;
-    shot = { kind: 'tour', target: CENTER.clone().add(new THREE.Vector3(10, 0, 18)), dist: 700, polar: 0.6, label: '全島巡視' };
-    until = t + 11000;
-  }
-  const sph = new THREE.Spherical();
-  return {
-    alert(a) { if (alertQ.length < 3) alertQ.push(a); if (shot && shot.kind !== 'hero') until = Math.min(until, performance.now() + 1500); },
-    toggle() { on = !on; manualUntil = 0; setDirUi(); },
-    get on() { return on; },
-    get manual() { return performance.now() < manualUntil; },
-    get label() { return shot?.label || ''; },
-    update(dt, t) {
-      if (!on || t < manualUntil || !world) return;
-      if (!shot || t > until) choose(t);
-      tourAz += dt * 0.05;
-      desired.target.copy(shot.target);
-      desired.dist = shot.dist * Math.max(1, 0.9 / camera.aspect); // 直式手機畫面窄，拉遠一點
-      desired.polar = shot.polar;
-      desired.az = shot.kind === 'tour' ? Math.sin(tourAz) * 0.5 : Math.sin(tourAz * 1.7) * 0.6 + 0.15;
-      const k = 1 - Math.exp(-dt * 1.1);
-      controls.target.lerp(desired.target, k);
-      sph.set(desired.dist, desired.polar, desired.az);
-      const want = new THREE.Vector3().setFromSpherical(sph).add(controls.target);
-      camera.position.lerp(want, k);
-    },
-  };
-})();
-
-function setDirUi() {
-  const b = $('dirBtn');
-  b.classList.toggle('on', director.on && !director.manual);
-  b.textContent = !director.on ? '🎥 導播：關' : director.manual ? '🎥 導播：等你放手' : '🎥 導播：開';
-}
-$('dirBtn').onclick = () => director.toggle();
-
-// ---------- 介面：戰役卡、戰報、排行、資訊卡 ----------
-const ticker = (() => {
-  const q = [], shown = [];
-  let next = 0;
-  return {
-    push(a) { q.push(a); if (q.length > 12) q.splice(0, q.length - 12); },
-    update(t) {
-      if (t < next || !q.length) return;
-      // 開戰、爆文優先
-      const i = q.findIndex((x) => /⚔|💥|🌅/.test(x.text));
-      const a = q.splice(i >= 0 ? i : 0, 1)[0];
-      shown.unshift(a);
-      if (shown.length > 3) shown.pop();
-      const color = a.board !== undefined ? world.colors[a.board] : '#c9b28a';
-      $('tickerNow').innerHTML = `<span class="dot" style="background:${color}"></span>${esc(a.text)}`;
-      $('tickerNow').classList.remove('in'); void $('tickerNow').offsetWidth; $('tickerNow').classList.add('in');
-      $('tickerNow').onclick = a.url ? () => open(a.url, '_blank', 'noopener') : null;
-      $('tickerNow').classList.toggle('link', !!a.url);
-      $('tickerPrev').innerHTML = shown.slice(1).reverse().map((s) => `<li>${esc(s.text)}</li>`).join('');
-      next = t + (q.length > 6 ? 1600 : 2800);
-    },
-  };
-})();
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-
-function renderBattles() {
-  const { war, boards, colors } = world;
-  const fronts = [...war.fronts.values()].sort((a, b) => b.heat - a.heat).slice(0, 3);
-  $('battles').innerHTML = fronts.map((f) => {
-    const [ta, tb] = f.taken;
-    const tot = Math.max(1, ta + tb);
-    const mins = Math.floor((now() - f.start) / 60000);
-    return `<div class="battle" data-a="${f.a}" data-b="${f.b}">
-      <div class="vs"><span class="side"><i style="background:${colors[f.a]}"></i>${esc(boards[f.a].short)}</span><b>${ta}</b><span class="x">⚔</span><b>${tb}</b><span class="side r">${esc(boards[f.b].short)}<i style="background:${colors[f.b]}"></i></span></div>
-      <div class="title">「${esc(f.title)}」</div>
-      <div class="bar"><span style="width:${(ta / tot) * 100}%;background:${colors[f.a]}"></span><span style="width:${(tb / tot) * 100}%;background:${colors[f.b]}"></span></div>
-      <div class="meta">${mins ? `開打 ${mins} 分鐘` : '剛開打'} · 攻下格數</div></div>`;
-  }).join('');
-}
-$('battles').onclick = (e) => {
-  const el = e.target.closest('.battle');
-  if (!el) return;
-  director.alert({ kind: 'war', a: +el.dataset.a, b: +el.dataset.b });
-  manualRelease();
-};
-function manualRelease() { if (!director.on) director.toggle(); }
-
-function renderRank() {
-  const { war, boards, colors } = world;
-  const rows = boards.map((b, i) => ({ i, n: war.count[i], d: war.count[i] - war.startCount[i] })).sort((a, b) => b.n - a.n);
-  const top = rows.slice(0, 6);
-  const gain = [...rows].sort((a, b) => b.d - a.d)[0];
-  const loss = [...rows].sort((a, b) => a.d - b.d)[0];
-  $('rankList').innerHTML = top.map((r) => `<li data-i="${r.i}"><i style="background:${colors[r.i]}"></i><span class="n">${esc(boards[r.i].short)}</span><span class="c">${r.n}</span><span class="d ${r.d > 0 ? 'up' : r.d < 0 ? 'down' : ''}">${r.d > 0 ? '+' + r.d : r.d < 0 ? r.d : '–'}</span></li>`).join('');
-  $('rankNote').innerHTML = gain.d > 0 ? `擴張王 <b style="color:${colors[gain.i]}">${esc(boards[gain.i].short)}</b> +${gain.d}${loss.d < 0 ? ` · 最慘 <b style="color:${colors[loss.i]}">${esc(boards[loss.i].short)}</b> ${loss.d}` : ''}` : '各板還在開局位置';
-  const soldiers = soldierView.units.size;
-  $('statUsers').textContent = soldiers;
-  $('statWars').textContent = war.fronts.size;
-}
-$('rankList').onclick = (e) => {
-  const li = e.target.closest('li');
-  if (!li) return;
-  const c = map.cells[world.war.capitals[+li.dataset.i]];
-  flyTo(new THREE.Vector3(c.x, cellTop(c), c.z), 120);
-};
-
-function flyTo(target, dist) {
-  // 手動飛過去：暫停導播 15 秒
-  const dir = camera.position.clone().sub(controls.target).normalize();
-  const t0 = controls.target.clone(), c0 = camera.position.clone();
-  const c1 = target.clone().addScaledVector(dir, dist);
-  let k = 0;
-  const step = () => {
-    k = Math.min(1, k + 0.035);
-    const e = 1 - Math.pow(1 - k, 3);
-    controls.target.lerpVectors(t0, target, e);
-    camera.position.lerpVectors(c0, c1, e);
-    if (k < 1) requestAnimationFrame(step);
-  };
-  controls.dispatchEvent({ type: 'start' });
-  step();
-}
-
-// 點格子、點小兵
-const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+// ---------- 點怪獸 ----------
+const ray = new THREE.Raycaster();
 let downAt = null;
 renderer.domElement.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; });
 renderer.domElement.addEventListener('pointerup', (e) => {
-  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6 || !world) return;
-  mouse.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
-  ray.setFromCamera(mouse, camera);
-  const hitU = ray.intersectObjects([soldierView.meshes.head, soldierView.meshes.body], false)[0];
-  if (hitU) { const u = soldierView.byIndex(hitU.instanceId); if (u) return showUnit(u); }
-  const hitC = ray.intersectObject(hexes.caps, false)[0] || ray.intersectObject(hexes.prisms, false)[0];
-  if (hitC) return showCell(hitC.instanceId);
-  $('card').classList.add('hidden');
+  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) return;
+  ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);
+  const objs = [...views.values()].filter((v) => !v.leaving).map((v) => v.beast.root);
+  const hit = ray.intersectObjects(objs, true)[0];
+  if (hit) { const v = [...views.values()].find((x) => x.beast.root === hit.object.userData.beast); if (v) showDetail(v.m.id); }
 });
 
-function showCell(id) {
-  const { war, boards, colors } = world;
-  const c = map.cells[id], b = war.owner[id];
-  const terrain = c.elev > 0.6 ? '高山（守方加成大）' : c.elev > 0.3 ? '丘陵' : '平原';
-  const tower = war.towers.get(id);
-  const fronts = war.frontCells();
-  $('card').innerHTML = `<button class="close" aria-label="關閉">×</button>
-    <div class="id">${esc(c.place)}${c.island ? `（${esc(c.island)}）` : ''}</div>
-    <div class="who"><i style="background:${colors[b]}"></i>${esc(boards[b].short)} 的領地${war.isCapital(id) ? ' · 主城（打不下來）' : ''}</div>
-    <ul><li>地形：${terrain}</li><li>耐久：${Math.round(war.hp[id])}%</li>${fronts.has(id) ? '<li class="hot">正在交戰</li>' : ''}${tower ? `<li>塔樓：「${esc(tower.title)}」</li>` : ''}</ul>`;
-  $('card').classList.remove('hidden');
-}
-function showUnit(u) {
-  const { war, boards, colors } = world;
-  const bs = [...(war.userBoards(u.id)?.keys() || [])].map((i) => boards[i].short);
-  $('card').innerHTML = `<button class="close" aria-label="關閉">×</button>
-    <div class="id">${esc(u.id)}${u.id === myId ? ' 👑' : ''}</div>
-    <div class="who"><i style="background:${colors[u.board]}"></i>效忠 ${esc(boards[u.board].short)}</div>
-    <ul><li>最近出沒：${bs.map(esc).join('、') || '—'}</li>${bs.length > 1 ? '<li>跨板傭兵：哪邊最近有發言就幫哪邊打</li>' : ''}</ul>`;
-  $('card').classList.remove('hidden');
-}
-$('card').onclick = (e) => { if (e.target.closest('.close')) $('card').classList.add('hidden'); };
+// ---------- 導播 ----------
+const director = {
+  on: true, manualUntil: 0, az: 0.6, focusId: null, focusUntil: 0,
+  cut(id) { if (id) { this.focusId = id; this.focusUntil = now() + 12e3; } },
+  focus(id) { this.focusId = id; this.focusUntil = now() + 25e3; this.manualUntil = 0; },
+  update(dt) {
+    if (!this.on || !world || now() < this.manualUntil) return;
+    const center = new THREE.Vector3();
+    let dist = 360, azT = null;
+    const f = world.engine.fight;
+    const fv = f && views.get(f.a.id), gv = f && views.get(f.b.id);
+    const pick = this.focusId && now() < this.focusUntil ? views.get(this.focusId) : null;
+    if (pick && !pick.leaving) { center.copy(pick.pos); dist = 210 + 110 * pick.scale; }
+    else if (fv && gv) {
+      center.copy(fv.pos).add(gv.pos).multiplyScalar(0.5);
+      const d = gv.pos.clone().sub(fv.pos);
+      dist = Math.max(260, d.length() * 2.4 + 190);
+      azT = Math.atan2(-d.z, d.x);
+    } else {
+      const live = [...views.values()].filter((v) => !v.leaving && v.hatched).sort((a, b) => b.m.pushes - a.m.pushes);
+      if (live[0]) { center.copy(live[0].pos).lerp(new THREE.Vector3(), 0.3); dist = 260 + 120 * live[0].scale; }
+      else this.az += dt * 0.05;
+    }
+    if (innerWidth < 640) dist *= 1.35;
+    center.y = 14;
+    if (azT !== null) {
+      // 兩個方向都能看到雙方並排：選比較近的那個
+      let d1 = ((azT - this.az + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+      if (Math.abs(d1) > Math.PI / 2) d1 = d1 > 0 ? d1 - Math.PI : d1 + Math.PI;
+      this.az += d1 * Math.min(1, dt * 0.8);
+    } else this.az += dt * 0.04;
+    const pol = 0.98;
+    const want = new THREE.Vector3(Math.sin(this.az) * Math.sin(pol), Math.cos(pol), Math.cos(this.az) * Math.sin(pol)).multiplyScalar(dist).add(center);
+    const k = 1 - Math.exp(-dt * 1.1);
+    controls.target.lerp(center, k);
+    camera.position.lerp(want, k);
+  },
+};
+controls.addEventListener('start', () => { director.manualUntil = Infinity; });
+controls.addEventListener('end', () => { director.manualUntil = now() + 15e3; director.az = Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z); });
+function setDirUi() { $('dirBtn').textContent = director.on ? '🎥 導播：開' : '🎥 導播：關'; $('dirBtn').classList.toggle('on', director.on); }
+$('dirBtn').onclick = () => { director.on = !director.on; director.manualUntil = 0; setDirUi(); };
 
-// ---------- 登入（只用來讓你的公仔戴皇冠） ----------
+// ---------- 整點漫畫戰報：精彩時刻自動拍照 ----------
+const shots = new Map(); // `${kind}:${id}` → dataURL
+const photos = [];
+const photoCam = new THREE.PerspectiveCamera(34, 3 / 4, 5, 3000);
+photoCam.layers.enable(LAYER_FX);
+function photo(key, v, zoom = 1, other = null) { if (photos.length < 4) photos.push({ key, v, zoom, other }); }
+const snap = document.createElement('canvas');
+snap.width = 360; snap.height = 480;
+function takePhotos() {
+  if (!photos.length) return;
+  const p = photos.shift();
+  if (!p.v || !views.has(p.v.m.id)) return;
+  const c = p.v.pos.clone();
+  if (p.other) c.add(p.other.pos).multiplyScalar(0.5);
+  const reach = (p.other ? p.v.pos.distanceTo(p.other.pos) * 1.2 : 0) + 110 * Math.max(0.5, p.v.scale) + 60;
+  const az = director.az + rand(-0.4, 0.4);
+  photoCam.position.set(c.x + Math.sin(az) * reach, 26 + reach * 0.35, c.z + Math.cos(az) * reach);
+  photoCam.lookAt(c.x, 22 * Math.max(0.5, p.v.scale), c.z);
+  photoCam.aspect = innerWidth / innerHeight;
+  photoCam.updateProjectionMatrix();
+  comic.render(scene, photoCam);
+  const W = renderer.domElement.width, H = renderer.domElement.height;
+  const g = snap.getContext('2d');
+  g.fillStyle = '#ffd23f'; g.fillRect(0, 0, 360, 480);
+  const sw = Math.min(W, H * 0.75), sh = sw / 0.75;
+  g.drawImage(renderer.domElement, (W - sw) / 2, Math.max(0, (H - sh) / 2), sw, Math.min(H, sh), 0, 0, 360, 480);
+  shots.set(p.key, snap.toDataURL('image/jpeg', 0.82));
+  if (shots.size > 60) shots.delete(shots.keys().next().value);
+  $('comicBtn').classList.add('new');
+}
+const BOOM_OF = { spawn: '喀啦！', giant: '吼——！', fight: '開打！', ko: 'K.O.!', dark: '黑化！', leave: 'Zzz…' };
+function openComic() {
+  $('comicBtn').classList.remove('new');
+  const t = now();
+  const list = world ? world.engine.highlights(t - 3600e3, t) : [];
+  const hhmm = (x) => new Date(x).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
+  $('comicWhen').textContent = `${hhmm(t - 3600e3)} – ${hhmm(t)} ・ 自動生成`;
+  if (!list.length) { $('panels').innerHTML = '<div class="none" style="grid-column:1/-1">這一小時城裡還很平靜，等第一隻怪獸破土吧。</div>'; }
+  else $('panels').innerHTML = list.map((x) => {
+    const img = shots.get(`${x.kind}:${x.id}`) || [...shots.entries()].reverse().find(([k]) => k.endsWith(`:${x.id}`))?.[1];
+    const sp = x.quote ? `「推」${x.quote}` : cleanTitle(x.title || '');
+    return `<div class="pn">${img ? `<img src="${img}" alt="">` : ''}<div class="cap">${hhmm(x.time)} ${esc(x.text)}</div><div class="boom${x.kind === 'dark' ? ' purple' : ''}" style="right:14px;top:56px;font-size:46px">${BOOM_OF[x.kind] || '碰！'}</div>${sp ? `<div class="sp">${esc(sp)}</div>` : ''}</div>`;
+  }).join('');
+  $('comic').classList.remove('hidden');
+}
+$('comicBtn').onclick = openComic;
+$('comicClose').onclick = () => $('comic').classList.add('hidden');
+$('comic').onclick = (e) => { if (e.target.id === 'comic') $('comic').classList.add('hidden'); };
+let lastHour = new Date().getHours();
+
+// ---------- 登入（只用來讓你在城裡變成金色小人） ----------
 let myId = localStorage.getItem('pttWarMe') || null;
 let backend = false;
-if (myId) { soldierView.setMe(myId); $('loginBtn').textContent = `👑 ${myId}`; $('loginBtn').classList.add('me'); }
+if (myId) { $('loginBtn').textContent = `👑 ${myId}`; $('loginBtn').classList.add('me'); }
 $('loginBtn').onclick = () => {
   if (!backend) return toastMsg('網頁版沒有後端，無法替你連 PTT 驗證帳號（PTT 只接受官方網頁的連線）。下載專案在自己電腦 npm start 就能登入');
   $('loginModal').classList.remove('hidden');
@@ -446,19 +390,16 @@ $('loginForm').onsubmit = async (e) => {
     if (!r.ok) { $('loginMsg').textContent = '登入失敗：' + r.error; return; }
     myId = r.id;
     localStorage.setItem('pttWarMe', myId);
-    soldierView.setMe(myId);
     $('loginBtn').textContent = `👑 ${myId}`;
     $('loginBtn').classList.add('me');
     $('loginModal').classList.add('hidden');
-    toastMsg(`歡迎，${myId}！你一推文，戴皇冠的公仔就會出現在那一板`);
+    toastMsg(`歡迎，${myId}！你推的文變成怪獸時，你會是牠腳邊那個金色的小人`);
   } catch (err) {
     $('loginMsg').textContent = '登入失敗：' + err.message;
   } finally {
     $('loginSubmit').disabled = false;
   }
 };
-let toastT;
-function toastMsg(s) { $('toast').textContent = s; $('toast').classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.add('hidden'), 4500); }
 
 // ---------- 資料來源 ----------
 const queue = [];
@@ -477,14 +418,14 @@ async function connect() {
     setMode(st.mode);
     if (st.boards.length) setupBoards(st.boards);
     // 已經存在的文章先餵進去當話題，讓一打開就有戰事
-    for (const p of (st.posts || []).slice(-600)) world?.war.ingest({ type: 'post', board: p.board, title: p.title, post: p.post, user: p.author }, now());
+    for (const p of (st.posts || []).slice(-600)) feed({ type: 'post', board: p.board, title: p.title, post: p.post, user: p.author }, now());
     for (const ev of st.recent.slice(-120)) queue.push(ev);
     const es = new EventSource('api/events');
     es.addEventListener('ptt', (m) => { const ev = JSON.parse(m.data); if (!ev.seed) queue.push(ev); });
     es.addEventListener('boards', (m) => {
       // 熱門看板名單會變：有新板加入或伺服器改成示範模式時重新開局，只是排名變動就沿用目前戰局
       const list = JSON.parse(m.data);
-      if (!world || list.some((b) => world.war.boardIndex(b.name) === undefined)) setupBoards(list);
+      if (!world || list.some((b) => !knowsBoard(b.name))) setupBoards(list);
     });
     es.addEventListener('mode', (m) => setMode(JSON.parse(m.data)));
     return;
@@ -498,7 +439,7 @@ function startDemo() {
   setMode('demo');
   setupBoards(DEMO_BOARDS);
   const next = createDemo();
-  for (const ev of next.seeds) world.war.ingest(ev, now());
+  for (const ev of next.seeds) feed(ev, now());
   let due = performance.now();
   const tick = () => {
     const t = performance.now();
@@ -533,7 +474,7 @@ async function connectSnapshot() {
     const fresh = s.events.filter((e) => !seen.has(key(e)));
     for (const e of fresh) seen.add(key(e));
     if (first) {
-      for (const p of (s.posts || []).slice(-600)) world.war.ingest({ type: 'post', board: p.board, title: p.title, post: p.post, user: p.author }, now());
+      for (const p of (s.posts || []).slice(-600)) feed({ type: 'post', board: p.board, title: p.title, post: p.post, user: p.author }, now());
       // 已經過了播放時鐘的動態：最近的一些直接補演，太舊的略過
       const past = fresh.filter((e) => e.time <= playClock());
       for (const e of past.slice(-120)) queue.push(e);
@@ -563,7 +504,7 @@ async function connectSnapshot() {
       const s = await fetchSnapshot();
       if (s.generatedAt > last) {
         last = s.generatedAt;
-        if (s.boards.some((b) => world.war.boardIndex(b.name) === undefined)) {
+        if (s.boards.some((b) => !knowsBoard(b.name))) {
           // 熱門看板換了一批：重新開局
           setupBoards(s.boards);
           pending = [];
@@ -581,71 +522,118 @@ async function connectSnapshot() {
 
 // ---------- 主迴圈 ----------
 const clock = new THREE.Clock();
-let acc = 0, slow = 0, smokeAcc = 0;
+let acc = 0, slow = 0;
+const hp = new THREE.Vector3();
 function frame() {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, clock.getDelta());
-  const t = performance.now();
+  const t = now();
   if (world) {
     // 事件依數量調整消化速度：平常一則一則演，湧入時加快
     acc += dt * Math.max(4, queue.length / 3);
     while (acc >= 1 && queue.length) {
       acc -= 1;
-      const ev = queue.shift();
-      rate.push(t);
-      handle(world.war.ingest(ev, now()));
+      rate.push(performance.now());
+      feed(queue.shift(), t);
     }
     if (!queue.length) acc = Math.min(acc, 1);
     slow += dt;
     if (slow > 0.25) {
       slow = 0;
-      handle(world.war.tick(now()));
-      placeSoldiers();
-      syncHeroes();
-      syncTowers();
-      renderBattles();
-      renderRank();
-      rate = rate.filter((x) => t - x < 60000);
-      $('statRate').textContent = rate.length;
-      setDirUi();
-      $('shot').textContent = director.on && !director.manual ? director.label : '';
+      handle(world.engine.tick(t));
+      renderList();
+      renderFight();
+      rate = rate.filter((x) => performance.now() - x < 60000);
+      const h = new Date().getHours();
+      if (h !== lastHour) { lastHour = h; $('comicBtn').classList.add('new'); toastMsg('📰 整點漫畫戰報出爐了，點這裡看', openComic); }
     }
-    if (bordersDirty) rebuildBorders();
-    // 前線冒煙：血少的格子煙比較濃
-    smokeAcc += dt;
-    if (smokeAcc > 0.12) {
-      smokeAcc = 0;
-      for (const id of world.war.frontCells()) {
-        const hp = world.war.hp[id];
-        if (hp < 70 && Math.random() < (hp < 40 ? 0.5 : 0.18)) { const p = cellPos(id); fx.smoke(p.x, p.y, p.z, hp < 40); }
-      }
-    }
-    // 名牌：拉遠時只留大板
-    const dist = camera.position.distanceTo(controls.target);
-    const rank = world.war.count.map((n, i) => [n, i]).sort((a, b) => b[0] - a[0]);
-    const keep = new Set(rank.slice(0, dist > 450 ? 10 : dist > 250 ? 20 : 99).map((r) => r[1]));
-    const s = innerWidth < 700 ? 0.026 : 0.02;
-    world.labels.forEach((l, i) => { l.visible = keep.has(i); l.scale.set(s * l.userData.aspect, s, 1); });
-    world.castles.forEach((c, i) => { const f = c.userData.flag; f.rotation.y = Math.sin(t / 400 + i) * 0.35; });
-    ticker.update(t);
+    updateViews(dt, t);
   }
-  director.update(dt, t);
+  city.update(t, dt);
+  crowd.update(dt, t, (id) => { const v = views.get(id); return v && !v.leaving && v.hatched ? { pos: v.pos, radius: 12 + 20 * v.scale } : null; });
+  director.update(dt);
   controls.update();
-  hexes.update(dt);
-  soldierView.update(dt, t / 1000);
-  heroView.update(dt, t / 1000);
-  fx.update(dt);
-  renderer.render(scene, camera);
+  takePhotos();
+  comic.render(scene, camera);
+  placeTags();
+}
+
+function updateViews(dt, t) {
+  for (const v of [...views.values()]) {
+    const m = v.m;
+    const b = v.beast;
+    // 長大
+    const want = v.hatched ? STAGE[m.stage] : 0;
+    v.scale += (want - v.scale) * Math.min(1, dt * 1.5);
+    if (v.hatched) b.anim.rise = Math.min(1, b.anim.rise + dt * 0.7);
+    b.root.scale.setScalar(Math.max(0.01, v.scale));
+    // 裂縫：孵化後慢慢收掉
+    v.crack.update(dt, v.heat);
+    if (v.crackFade > 0) { v.crackFade += dt; v.crack.root.scale.setScalar(Math.max(0.001, 1 - v.crackFade / 3)); if (v.crackFade > 3) v.crack.root.visible = false; }
+    v.heat = Math.max(0, v.heat - dt * 0.4);
+    // 走路：對決時走向對手，平常在自己街區晃
+    if (!v.leaving && v.hatched && !v.foe && !v.target && t > v.wander) {
+      v.wander = t + rand(7e3, 14e3);
+      v.target = v.home.clone().add(new THREE.Vector3(rand(-9, 9), 0, rand(-9, 9)));
+    }
+    if (v.target && v.koT < 0 && v.sleepT < 0) {
+      const d = v.target.clone().sub(v.pos).setY(0);
+      const len = d.length();
+      if (len < 0.8) { v.target = null; b.anim.walk = Math.max(0, b.anim.walk - dt * 3); }
+      else {
+        const step = Math.min(len, dt * (6 + 14 * v.scale));
+        v.pos.addScaledVector(d.normalize(), step);
+        b.anim.walk = Math.min(1, b.anim.walk + dt * 3);
+        turnTo(b.root, Math.atan2(-d.z, d.x), dt);
+        if (v.scale > 0.3 && t > v.crushAt) { v.crushAt = t + 500; city.crush(v.pos.x, v.pos.z, 9 * v.scale + 3, t); }
+      }
+    } else b.anim.walk = Math.max(0, b.anim.walk - dt * 3);
+    if (!v.foe && v.hatched && !v.leaving) for (const o of views.values()) {
+      if (o === v || o.leaving || !o.hatched || o.foe) continue;
+      const d = v.pos.clone().sub(o.pos).setY(0), min = 45 * (v.scale + o.scale);
+      const len = d.length();
+      if (len < min) { if (len < 0.01) d.set(1, 0, 0); v.pos.addScaledVector(d.normalize(), Math.min(min - len, dt * 10)); city.clamp(v.pos); v.home.copy(v.pos); }
+    }
+    if (v.foe && !v.target) { const d = v.foe.pos.clone().sub(v.pos); turnTo(b.root, Math.atan2(-d.z, d.x), dt); }
+    b.root.position.copy(v.pos);
+    // 退場：被打倒（倒下再沉下去）或睡著（趴下沉下去）
+    if (v.koT >= 0) { v.koT += dt; b.anim.ko = Math.min(1, v.koT / 1.1); if (v.koT > 2.2) b.anim.sleep = Math.min(1, (v.koT - 2.2) / 2); if (v.koT > 4.5) { removeView(v); views.delete(m.id); continue; } }
+    else if (v.sleepT >= 0) { v.sleepT += dt; b.anim.sleep = Math.min(1, v.sleepT / 3); if (!v.hatched) v.crack.root.scale.setScalar(Math.max(0.001, 1 - v.sleepT / 2)); if (v.sleepT > 3.2) { removeView(v); views.delete(m.id); continue; } }
+    b.update(dt, v.heat);
+  }
+}
+
+function turnTo(obj, ang, dt) {
+  let d = ang - obj.rotation.y;
+  d = ((d + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+  obj.rotation.y += d * Math.min(1, dt * 3);
+}
+
+function placeTags() {
+  const small = innerWidth < 640;
+  for (const v of views.values()) {
+    if (v.leaving) continue;
+    renderTag(v);
+    headPos(v, hp).project(camera);
+    const off = hp.z > 1 || Math.abs(hp.x) > 1.05 || Math.abs(hp.y) > 1.05;
+    v.tag.style.display = off ? 'none' : '';
+    if (off) continue;
+    const w = v.tag.offsetWidth, h = v.tag.offsetHeight;
+    const x = Math.round((hp.x * 0.5 + 0.5) * innerWidth - w / 2), y = Math.round((-hp.y * 0.5 + 0.5) * innerHeight - h - (small ? 10 : 16));
+    v.tag.style.transform = `translate(${x}px,${y}px)`;
+  }
 }
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
+  comic.setSize(innerWidth, innerHeight);
 });
 
+setDirUi();
 connect();
 frame();
 
 // 截圖與除錯用：網址加上 ?debug
-if (location.search.includes('debug')) window.__war = { get world() { return world; }, director, camera, controls, THREE };
+if (location.search.includes('debug')) window.__k = { get world() { return world; }, views, director, camera, controls, THREE, openComic, shots, queue };

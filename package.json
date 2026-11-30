@@ -1,12 +1,12 @@
 {
   "name": "ptt-city",
   "version": "0.1.0",
-  "description": "PTT 板戰攻城：台灣島沙盤上，看板是陣營、鄉民是公仔小兵",
+  "description": "PTT 爆文巨獸：熱門文章在漫畫城市裡長成巨獸，推文是力量、噓文讓牠黑化",
   "private": true,
   "engines": { "node": ">=22" },
   "scripts": {
     "start": "node server/index.js",
     "demo": "node server/index.js --demo",
-    "test": "node test/parse.test.js && node test/snapshot.test.js && node test/login.test.js && node --no-warnings test/war.test.mjs"
+    "test": "node test/parse.test.js && node test/snapshot.test.js && node test/login.test.js && node --no-warnings test/kaiju.test.mjs"
   }
 }
