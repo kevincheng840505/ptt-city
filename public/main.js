@@ -431,7 +431,7 @@ let myId = localStorage.getItem('pttWarMe') || null;
 let backend = false;
 if (myId) { soldierView.setMe(myId); $('loginBtn').textContent = `👑 ${myId}`; $('loginBtn').classList.add('me'); }
 $('loginBtn').onclick = () => {
-  if (!backend) return toastMsg('示範模式沒有後端，下載專案後在自己電腦上 npm start 才能登入 PTT');
+  if (!backend) return toastMsg('網頁版沒有後端，無法替你連 PTT 驗證帳號（PTT 只接受官方網頁的連線）。下載專案在自己電腦 npm start 就能登入');
   $('loginModal').classList.remove('hidden');
   $('loginId').focus();
 };
@@ -463,9 +463,11 @@ function toastMsg(s) { $('toast').textContent = s; $('toast').classList.remove('
 // ---------- 資料來源 ----------
 const queue = [];
 let rate = [];
+let snapshotAge = 0;
 function setMode(mode) {
-  $('mode').textContent = mode === 'live' ? '即時 · PTT' : '示範資料';
-  $('mode').className = 'badge ' + mode;
+  const label = mode === 'live' ? '即時 · PTT' : mode === 'snapshot' ? `PTT 真實資料 · 延遲約 ${Math.max(12, Math.round(snapshotAge / 60000))} 分` : '示範資料';
+  $('mode').textContent = label;
+  $('mode').className = 'badge ' + (mode === 'demo' ? 'demo' : 'live');
 }
 
 async function connect() {
@@ -485,21 +487,87 @@ async function connect() {
       if (!world || list.some((b) => world.war.boardIndex(b.name) === undefined)) setupBoards(list);
     });
     es.addEventListener('mode', (m) => setMode(JSON.parse(m.data)));
-  } catch {
-    // 沒有後端（例如 GitHub Pages）：在瀏覽器裡跑示範資料
-    setMode('demo');
-    setupBoards(DEMO_BOARDS);
-    const next = createDemo();
-    for (const ev of next.seeds) world.war.ingest(ev, now());
-    let due = performance.now();
-    const tick = () => {
-      const t = performance.now();
-      while (due <= t) { queue.push(next()); due += 150 + Math.random() * 450; }
-      if (due < t - 3000) due = t;
-      setTimeout(tick, Math.max(16, due - t));
-    };
-    tick();
-  }
+    return;
+  } catch {}
+  // 沒有後端（GitHub Pages）：讀 GitHub Actions 每 10 分鐘爬一次 ptt.cc 產生的 live.json，依真實時間重播
+  if (await connectSnapshot()) return;
+  startDemo();
+}
+
+function startDemo() {
+  setMode('demo');
+  setupBoards(DEMO_BOARDS);
+  const next = createDemo();
+  for (const ev of next.seeds) world.war.ingest(ev, now());
+  let due = performance.now();
+  const tick = () => {
+    const t = performance.now();
+    while (due <= t) { queue.push(next()); due += 150 + Math.random() * 450; }
+    if (due < t - 3000) due = t;
+    setTimeout(tick, Math.max(16, due - t));
+  };
+  tick();
+}
+
+const SNAPSHOT_MAX_AGE = 6 * 3600e3; // 快照太舊（Actions 停了）就改回示範資料
+async function fetchSnapshot() {
+  const r = await fetch('live.json?t=' + Math.floor(Date.now() / 60000), { signal: AbortSignal.timeout(10000), cache: 'no-store' });
+  if (!r.ok) throw new Error('no snapshot');
+  return r.json();
+}
+async function connectSnapshot() {
+  let snap;
+  try { snap = await fetchSnapshot(); } catch { return false; }
+  if (!snap?.events || !snap.boards?.length || Date.now() - snap.generatedAt > SNAPSHOT_MAX_AGE) return false;
+  setupBoards(snap.boards);
+  // 播放時鐘比真實時間慢一個爬蟲週期，這樣兩次快照之間一直有東西可以演
+  const LAG = 12 * 60e3;
+  const seen = new Set();
+  const key = (e) => `${e.type}|${e.post}|${e.user}|${e.text}`;
+  let pending = [];
+  const playClock = () => Date.now() - LAG;
+  const merge = (s, first) => {
+    snapshotAge = Date.now() - s.generatedAt;
+    setMode('snapshot');
+    const fresh = s.events.filter((e) => !seen.has(key(e)));
+    for (const e of fresh) seen.add(key(e));
+    if (first) {
+      for (const p of (s.posts || []).slice(-600)) world.war.ingest({ type: 'post', board: p.board, title: p.title, post: p.post, user: p.author }, now());
+      // 已經過了播放時鐘的動態：最近的一些直接補演，太舊的略過
+      const past = fresh.filter((e) => e.time <= playClock());
+      for (const e of past.slice(-120)) queue.push(e);
+      pending = fresh.filter((e) => e.time > playClock());
+    } else {
+      // 新快照：漏演的（已經過了播放時鐘）立刻補上，其餘排隊
+      for (const e of fresh.filter((e) => e.time <= playClock()).slice(-80)) queue.push(e);
+      pending = pending.concat(fresh.filter((e) => e.time > playClock())).sort((a, b) => a.time - b.time);
+    }
+  };
+  merge(snap, true);
+  setInterval(() => {
+    const c = playClock();
+    while (pending.length && pending[0].time <= c) queue.push(pending.shift());
+  }, 250);
+  let last = snap.generatedAt;
+  setInterval(async () => {
+    try {
+      const s = await fetchSnapshot();
+      if (s.generatedAt > last) {
+        last = s.generatedAt;
+        if (s.boards.some((b) => world.war.boardIndex(b.name) === undefined)) {
+          // 熱門看板換了一批：重新開局
+          setupBoards(s.boards);
+          pending = [];
+          seen.clear();
+          merge(s, true);
+        } else merge(s, false);
+      } else {
+        snapshotAge = Date.now() - s.generatedAt;
+        setMode('snapshot');
+      }
+    } catch {}
+  }, 90000);
+  return true;
 }
 
 // ---------- 主迴圈 ----------

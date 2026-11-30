@@ -4,7 +4,7 @@
 
 ![全島戰況](docs/screenshots/island.jpg)
 
-**線上示範：https://kevincheng840505.github.io/ptt-city/** （示範資料，不連 PTT；要看即時資料請照下面在自己電腦執行）
+**線上版：https://kevincheng840505.github.io/ptt-city/** （真實 PTT 資料：GitHub Actions 每 10 分鐘爬一次 www.ptt.cc，網頁延遲約 12 分鐘依真實時間重播；要秒級即時或登入 PTT，請照下面在自己電腦執行）
 
 ## 快速開始
 
@@ -64,11 +64,25 @@ npm test           # 解析器、登入流程、戰爭引擎測試
 
 ## 架構
 
+兩種跑法，畫面和戰爭引擎完全一樣，只差資料怎麼進來：
+
 ```
+【自己電腦 npm start】秒級即時＋可登入
 www.ptt.cc ──(輪詢)──> server/poller.js ──(SSE)──> 瀏覽器 public/main.js
                                                       └─ war.js（戰爭引擎）→ 沙盤畫面
 wss://ws.ptt.cc ──(僅登入驗證)──> server/pttLogin.js
+
+【GitHub Pages 線上版】免架主機，延遲約 12 分鐘
+GitHub Actions 每 10 分鐘 ── server/snapshot.js 爬 www.ptt.cc ──> live.json（跟網頁一起部署）
+瀏覽器每 90 秒讀一次 live.json，把近 30 分鐘的發文／推文依真實時間（延後 12 分鐘）一則一則重播
 ```
+
+**線上版的限制**
+- 延遲：GitHub 排程最短 10 分鐘、而且常常晚幾分鐘，所以畫面固定比 PTT 慢約 12 分鐘，換來兩次快照之間一直有東西演。左上角會寫「PTT 真實資料 · 延遲約 N 分」
+- 每板只抓最新 2 篇＋推文最多的 2 篇的推文（爆文是主角），對 PTT 一輪約 150 個請求、間隔 0.5 秒
+- 快照超過 6 小時沒更新（例如 Actions 被停用），網頁自動退回示範資料
+- 登入：PTT 的連線只接受官方網頁（term.ptt.cc）來源，靜態網頁沒辦法替你驗證帳密，所以線上版不能登入；登入請在自己電腦 `npm start`
+- 手動更新快照：GitHub → Actions → 「Deploy to GitHub Pages」→ Run workflow
 
 **資料來源**
 - 熱門看板 `/bbs/hotboards.html`：看板名稱與「人氣」（線上人數），每 5 分鐘更新一次
