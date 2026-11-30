@@ -56,8 +56,11 @@ const types = (acts) => acts.map((a) => a.type);
   assert.ok(hl.every((x, i) => i === 0 || hl[i - 1].time <= x.time), '依時間排序');
 }
 
-// 示範資料跑 20 分鐘（模擬時間）
+// 示範資料跑 20 分鐘（模擬時間）；示範資料用亂數，固定種子讓 CI 結果穩定
 {
+  let seed = 20261130;
+  const realRandom = Math.random;
+  Math.random = () => { seed = (seed + 0x6d2b79f5) | 0; let x = Math.imul(seed ^ (seed >>> 15), 1 | seed); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
   const k = createKaiju({ boards: DEMO_BOARDS });
   const next = createDemo();
   for (const ev of next.seeds) k.ingest(ev, 0);
@@ -75,5 +78,6 @@ const types = (acts) => acts.map((a) => a.type);
   assert.ok(seen.giant >= 2, '要有巨獸');
   assert.ok(seen.fight >= 1, '要有對決');
   assert.ok(seen.hit >= 10, '要有出拳');
+  Math.random = realRandom;
 }
 console.log('kaiju ok');
