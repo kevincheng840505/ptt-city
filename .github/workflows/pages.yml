@@ -1,8 +1,11 @@
-name: Deploy demo to GitHub Pages
+name: Deploy to GitHub Pages (with live PTT snapshot)
 
 on:
   push:
     branches: [main]
+  schedule:
+    # 每 10 分鐘爬一次 ptt.cc，把快照跟網頁一起部署（GitHub 排程常會晚幾分鐘）
+    - cron: '*/10 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -17,8 +20,16 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Crawl www.ptt.cc
+        # 爬失敗不擋部署：網頁讀不到 live.json 會自動改用示範資料
+        continue-on-error: true
+        run: node server/snapshot.js public/live.json
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -1,0 +1,27 @@
+name: Test
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+      - name: Crawl a few real boards (checks the parsers against live ptt.cc)
+        # ptt.cc 目前對 GitHub 機房的 Node 連線回 403，先不擋 PR
+        continue-on-error: true
+        env:
+          BOARD_COUNT: '4'
+        run: |
+          node server/snapshot.js live.json
+          node -e "const s=require('./live.json');console.log('boards',s.boards.map(b=>b.name+':'+b.nuser).join(' '));console.log('posts',s.posts.length,'events',s.events.length);console.log(JSON.stringify(s.events.slice(-5),null,1));if(!s.posts.length)process.exit(1)"
