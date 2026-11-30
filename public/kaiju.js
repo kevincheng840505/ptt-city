@@ -156,6 +156,7 @@ export function createKaiju({ boards, opts = {} }) {
           moment('giant', m, `破百推！${L(m)} 巨獸誕生`, now, { quote: m.quote });
         } else out.push({ type: 'news', m, text: `${L(m)} 的蛋孵化了：「${cleanTitle(m.title)}」` });
       }
+      heat(p, now); // 先丟掉時間窗外的推噓，黑化只看最近的反應
       const dark = p.booT.length >= o.darkBoos && p.booT.length >= (p.pushT.length + p.booT.length) * o.darkRatio;
       if (dark !== m.dark && (dark || now > m.darkUntil)) {
         m.dark = dark;

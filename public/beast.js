@@ -175,6 +175,7 @@ export function createCrowd(scene, gradientMap, max = 260) {
   body.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   head.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   body.count = head.count = 0;
+  body.frustumCulled = head.frustumCulled = false; // 位置一直在變，別用開局時的空包圍球裁掉
   scene.add(body, head);
   const list = [];
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(1, 1, 1), c = new THREE.Color();

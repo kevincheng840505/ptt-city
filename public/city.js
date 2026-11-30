@@ -38,6 +38,7 @@ export function buildCity(scene, gradientMap) {
   const roofs = new THREE.InstancedMesh(box, toon('#fff6dc'), n);
   bodies.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   roofs.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  bodies.frustumCulled = roofs.frustumCulled = false;
   scene.add(bodies, roofs);
   const lots = [];
   for (let d = 0; d < GRID * GRID; d++) {
