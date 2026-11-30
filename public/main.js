@@ -523,7 +523,8 @@ async function connectSnapshot() {
   // 播放時鐘比真實時間慢一個爬蟲週期，這樣兩次快照之間一直有東西可以演
   const LAG = 12 * 60e3;
   const seen = new Set();
-  const key = (e) => `${e.type}|${e.post}|${e.user}|${e.text}`;
+  // 推文用「文章網址＋第幾推」當身分，同一人在同篇重複推一樣的字也不會被當成重複
+  const key = (e) => (e.type === 'push' ? `push|${e.post}|${e.pushes}` : `post|${e.post}`);
   let pending = [];
   const playClock = () => Date.now() - LAG;
   const merge = (s, first) => {
@@ -544,12 +545,20 @@ async function connectSnapshot() {
     }
   };
   merge(snap, true);
-  setInterval(() => {
+  const playTimer = setInterval(() => {
     const c = playClock();
     while (pending.length && pending[0].time <= c) queue.push(pending.shift());
   }, 250);
   let last = snap.generatedAt;
-  setInterval(async () => {
+  const pollTimer = setInterval(async () => {
+    // 快照一直沒更新（Actions 停了或一直抓不到）：停止重播、改回示範資料
+    if (Date.now() - last > SNAPSHOT_MAX_AGE) {
+      clearInterval(playTimer);
+      clearInterval(pollTimer);
+      queue.length = 0;
+      startDemo();
+      return;
+    }
     try {
       const s = await fetchSnapshot();
       if (s.generatedAt > last) {
