@@ -18,6 +18,8 @@ jobs:
           node-version: 22
       - run: npm test
       - name: Crawl a few real boards (checks the parsers against live ptt.cc)
+        # ptt.cc 目前對 GitHub 機房的 Node 連線回 403，先不擋 PR
+        continue-on-error: true
         env:
           BOARD_COUNT: '4'
         run: |
