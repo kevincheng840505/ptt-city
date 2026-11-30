@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PTT 視覺化城市</title>
+<title>PTT 板戰攻城</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Noto+Sans+TC:wght@500;700;900&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.js", "three/addons/OrbitControls.js": "./vendor/OrbitControls.js", "three/addons/BufferGeometryUtils.js": "./vendor/BufferGeometryUtils.js" } }
@@ -13,50 +13,40 @@
 </head>
 <body>
 <div id="app"></div>
+<div id="vignette"></div>
 
 <header id="top">
-  <div class="brand">PTT 視覺化城市 <span id="mode" class="badge">連線中</span></div>
-  <div class="stats"><span id="statUsers">0</span> 位鄉民 · <span id="statEvents">0</span> 則動態 · <span id="statRate">0</span> 則/分</div>
+  <div class="brand">PTT 板戰攻城 <span id="mode" class="badge">連線中</span></div>
+  <div class="stats"><span id="statUsers">0</span> 位鄉民參戰 · <span id="statWars">0</span> 場戰事 · <span id="statRate">0</span> 則/分</div>
   <div class="actions">
-    <input id="search" placeholder="搜尋帳號並跟隨" autocomplete="off">
+    <button id="dirBtn" class="on">🎥 導播：開</button>
     <button id="loginBtn">登入 PTT</button>
   </div>
 </header>
 
-<aside id="side" class="panel">
-  <div class="tabs" role="tablist">
-    <button role="tab" data-tab="works" class="on">🏗️ 熱門工地</button>
-    <button role="tab" data-tab="rank">繁華榜</button>
-    <button role="tab" data-tab="feed">即時動態</button>
-    <button id="sideToggle" class="fold" aria-label="收合面板" title="收合／展開">▾</button>
-  </div>
-  <div class="tabbody">
-    <section id="works" class="tab"><p class="hint">推文越多，樓蓋越高。點一下飛過去看。</p><ol id="worksList"></ol></section>
-    <section id="rank" class="tab hidden"><ol id="rankList"></ol></section>
-    <section id="feed" class="tab hidden"><ul id="feedList"></ul></section>
-  </div>
+<div id="battles" aria-live="polite"></div>
+
+<aside id="rank" class="panel">
+  <h3>領土排行</h3>
+  <ol id="rankList"></ol>
+  <p id="rankNote"></p>
 </aside>
+
+<div id="shot"></div>
+
+<footer id="ticker">
+  <ol id="tickerPrev"></ol>
+  <div id="tickerNow">戰情室準備中…</div>
+</footer>
 
 <div id="card" class="panel hidden"></div>
 <div id="toast" class="hidden"></div>
-
-<div id="stars" title="畫面中心附近看板城區的繁華度"></div>
-<div id="radarWrap"><canvas id="radar" width="240" height="240"></canvas></div>
-<div id="area" class="hidden"><div class="area-name"></div><div class="area-sub"></div></div>
-<nav id="toolbar" aria-label="視角與圖層">
-  <button id="btnCity" class="on">城市視角</button>
-  <button id="btnStreet">街頭視角</button>
-  <button id="btnHeat">熱度圖</button>
-  <button id="btnNight">夜景</button>
-  <button id="rotL" title="向左轉 (Q)" aria-label="向左轉">⟲</button>
-  <button id="rotR" title="向右轉 (E)" aria-label="向右轉">⟳</button>
-</nav>
-<div id="keys">左鍵拖曳平移 · 右鍵旋轉 · 滾輪縮放 · WASD 移動 · Q/E 轉向</div>
+<div id="keys">拖曳旋轉 · 右鍵平移 · 滾輪縮放 · 點格子或公仔看詳情 · 放手 15 秒後導播接手</div>
 
 <div id="loginModal" class="modal hidden">
   <form id="loginForm" class="panel">
     <h3>登入 PTT 帳號</h3>
-    <p class="hint">瀏覽公開看板不需要登入。登入是用來確認你的身分，讓城市裡屬於你的 Q 版小人戴上皇冠、鏡頭自動跟著你。帳密只送到你自己電腦上的伺服器，驗證完就斷線，不會被儲存。</p>
+    <p class="hint">看戰況不需要登入。登入是用來確認你的身分，讓你的公仔戴上皇冠。帳密只送到你自己電腦上的伺服器，驗證完就斷線，不會被儲存。</p>
     <input id="loginId" placeholder="PTT 帳號" autocomplete="username" required>
     <input id="loginPw" type="password" placeholder="密碼" autocomplete="current-password" required>
     <div class="row"><button type="button" id="loginCancel">取消</button><button type="submit" id="loginSubmit">登入</button></div>
