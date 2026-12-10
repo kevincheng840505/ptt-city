@@ -30,7 +30,7 @@ input { font: inherit; font-size: 15px; border: 3px solid var(--ink); padding: 7
 .badge.demo { background: #ff8a1f; }
 #caption { position: fixed; top: 80px; left: 30px; padding: 6px 12px; font-size: 14px; max-width: 320px; }
 
-#actions { position: fixed; top: 26px; right: 28px; display: flex; gap: 8px; }
+#actions { position: fixed; top: 26px; right: 28px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 #dirBtn.on { background: var(--ink); color: #fff; }
 #loginBtn.me { background: var(--yellow); }
 #comicBtn.new::after { content: '新'; margin-left: 6px; background: var(--red); color: #fff; font-size: 11px; padding: 1px 5px; border: 2px solid var(--ink); }
@@ -116,6 +116,7 @@ input { font: inherit; font-size: 15px; border: 3px solid var(--ink); padding: 7
 
 @media (max-width: 900px) {
   #list { width: 210px; }
+  #actions button { font-size: 12px; padding: 4px 7px; }
   #fight { left: 20px; right: 20px; transform: none; width: auto; min-width: 0; top: 76px; }
   #fight ~ #caption { display: none; }
 }
@@ -136,5 +137,5 @@ input { font: inherit; font-size: 15px; border: 3px solid var(--ink); padding: 7
   .tag { width: 170px; padding: 4px 7px; }
   .tag .t { font-size: 12px; }
   #panels { grid-template-columns: 1fr; }
-  #detail { left: 14px; right: 14px; width: auto; bottom: 110px; }
+  #detail { left: 14px; right: 14px; width: auto; bottom: 146px; }
 }

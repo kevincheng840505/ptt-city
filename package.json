@@ -7,6 +7,6 @@
   "scripts": {
     "start": "node server/index.js",
     "demo": "node server/index.js --demo",
-    "test": "node test/parse.test.js && node test/snapshot.test.js && node test/login.test.js && node --no-warnings test/kaiju.test.mjs"
+    "test": "node test/parse.test.js && node test/snapshot.test.js && node test/poller.test.js && node test/login.test.js && node --no-warnings test/kaiju.test.mjs && node --no-warnings test/quality.test.mjs && node --no-warnings test/beast.test.mjs"
   }
 }

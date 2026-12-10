@@ -1,5 +1,6 @@
 // 美式漫畫風後製：用深度＋法線找邊畫粗黑線，暗部疊網點。背景透明，讓 CSS 的放射線底色透出來。
 import * as THREE from 'three';
+import { QUALITY } from './quality.js';
 
 export const LAYER_FX = 1; // 光柱、地面字這類不要描邊的東西放這一層
 
@@ -13,8 +14,9 @@ export function toonGradient() {
 
 export function createComic(renderer) {
   const size = new THREE.Vector2();
+  let cssW = 1, cssH = 1, normalScale = 1;
   const mk = () => {
-    const rt = new THREE.WebGLRenderTarget(1, 1, { samples: 4, type: THREE.HalfFloatType });
+    const rt = new THREE.WebGLRenderTarget(1, 1, { samples: QUALITY.high.samples, type: THREE.HalfFloatType });
     rt.depthTexture = new THREE.DepthTexture(1, 1);
     rt.depthTexture.type = THREE.UnsignedIntType;
     return rt;
@@ -74,13 +76,25 @@ export function createComic(renderer) {
   const qCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
   function setSize(w, h) {
+    cssW = w; cssH = h;
     const dpr = renderer.getPixelRatio();
     size.set(Math.floor(w * dpr), Math.floor(h * dpr));
     rtColor.setSize(size.x, size.y);
-    rtNormal.setSize(size.x, size.y);
+    rtNormal.setSize(Math.max(1, Math.floor(size.x * normalScale)), Math.max(1, Math.floor(size.y * normalScale)));
     quad.material.uniforms.res.value.copy(size);
     quad.material.uniforms.ink.value = Math.max(1.2, dpr * 1.1);
     quad.material.uniforms.dotSize.value = 4.5 * dpr;
+  }
+
+  // 換畫質：renderer.setPixelRatio 要先設好再呼叫
+  function setQuality(level) {
+    const q = QUALITY[level];
+    normalScale = q.normalScale;
+    if (rtColor.samples !== q.samples) {
+      rtColor.samples = q.samples;
+      rtColor.dispose(); // 尺寸沒變時 setSize 不會重建，要自己丟掉，下次畫才會用新的取樣數
+    }
+    setSize(cssW, cssH);
   }
 
   function render(scene, camera) {
@@ -105,5 +119,5 @@ export function createComic(renderer) {
     renderer.clear();
     renderer.render(qScene, qCam);
   }
-  return { setSize, render };
+  return { setSize, setQuality, render };
 }

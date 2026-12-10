@@ -3,20 +3,36 @@
 import * as THREE from 'three';
 import { LAYER_FX } from './comicfx.js';
 
+const TOOTH = new THREE.Color('#fffaf0');
 const DARK_ACC = new THREE.Color('#b14bff');
 const DARK_BODY = new THREE.Color('#3b2856'), DARK_PLATE = new THREE.Color('#55397a');
 const BODY = new THREE.Color('#4d5d84'), PLATE = new THREE.Color('#6d81ab');
 
-const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
-const cone = (r, h, s = 4) => new THREE.ConeGeometry(r, h, s);
+// 共用的幾何與材質：所有怪獸拿同一份，尺寸／顏色種類固定所以不會一直長大。
+// 這裡拿到的東西不能改屬性，也不能在某隻怪獸離場時 dispose。
+const cache = new Map();
+const shared = (key, make) => { if (!cache.has(key)) cache.set(key, make()); return cache.get(key); };
+const box = (w, h, d) => shared(`box:${w},${h},${d}`, () => new THREE.BoxGeometry(w, h, d));
+const cone = (r, h, s = 4) => shared(`cone:${r},${h},${s}`, () => new THREE.ConeGeometry(r, h, s));
+const cylinder = (...a) => shared(`cylinder:${a}`, () => new THREE.CylinderGeometry(...a));
+const circle = (r, s) => shared(`circle:${r},${s}`, () => new THREE.CircleGeometry(r, s));
+const toon = (color, gradientMap) => shared(`toon:${color.getHexString()}:${gradientMap?.uuid}`, () => new THREE.MeshToonMaterial({ color, gradientMap }));
+const glowMat = (accent, tint) => shared(`glow:${accent.getHexString()}:${tint}`, () => new THREE.MeshBasicMaterial({ color: accent.clone().lerp(new THREE.Color(tint), 0.35) }));
+const shadowMat = () => shared('shadow', () => new THREE.MeshBasicMaterial({ color: '#1d2b4a', transparent: true, opacity: 0.25, depthWrite: false }));
+// 怪獸身上會隨黑化換掉的材質
+const skin = (accent, dark, gradientMap) => ({
+  body: toon(dark ? DARK_BODY : BODY, gradientMap),
+  plate: toon(dark ? DARK_PLATE : PLATE, gradientMap),
+  glow: dark ? glowMat(DARK_ACC, '#f0d8ff') : glowMat(accent, '#fff3b0'),
+});
 
 export function createBeast(accentHex, gradientMap) {
   const accent = new THREE.Color(accentHex);
-  const mBody = new THREE.MeshToonMaterial({ color: BODY.clone(), gradientMap });
-  const mPlate = new THREE.MeshToonMaterial({ color: PLATE.clone(), gradientMap });
+  // 只有強調色 mAcc 每隻各一份（發光強度每格都在變）；其他材質共用，黑化時換材質而不是改顏色
+  const normal = skin(accent, false, gradientMap), dark = skin(accent, true, gradientMap);
+  const { body: mBody, plate: mPlate, glow: mGlow } = normal;
+  const mTooth = toon(TOOTH, gradientMap);
   const mAcc = new THREE.MeshToonMaterial({ color: accent.clone(), emissive: accent.clone(), emissiveIntensity: 0.35, gradientMap });
-  const mGlow = new THREE.MeshBasicMaterial({ color: accent.clone().lerp(new THREE.Color('#fff3b0'), 0.35) });
-  const mTooth = new THREE.MeshToonMaterial({ color: '#fffaf0', gradientMap });
   const add = (parent, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); parent.add(m); return m; };
 
   const root = new THREE.Group();     // 位置、朝向
@@ -88,22 +104,26 @@ export function createBeast(accentHex, gradientMap) {
     parent = seg;
   }
   // 腳下的影子（不描邊）
-  const shadow = new THREE.Mesh(new THREE.CircleGeometry(30, 24), new THREE.MeshBasicMaterial({ color: '#1d2b4a', transparent: true, opacity: 0.25, depthWrite: false }));
+  const shadow = new THREE.Mesh(circle(30, 24), shadowMat());
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = 1;
   shadow.scale.set(1.5, 0.8, 1);
   shadow.layers.set(LAYER_FX);
   root.add(shadow);
 
-  root.traverse((o) => { if (o.isMesh) o.userData.beast = root; });
+  const skinMeshes = { body: [], plate: [], glow: [] };
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    o.userData.beast = root;
+    for (const k in normal) if (o.material === normal[k]) skinMeshes[k].push(o);
+  });
   const anim = { t: Math.random() * 10, walk: 0, roar: 0, punch: 0, hurt: 0, ko: 0, sleep: 0, rise: 1 };
 
   function setDark(on) {
     const a = on ? DARK_ACC : accent;
     mAcc.color.copy(a); mAcc.emissive.copy(a);
-    mGlow.color.copy(a).lerp(new THREE.Color(on ? '#f0d8ff' : '#fff3b0'), 0.35);
-    mBody.color.copy(on ? DARK_BODY : BODY);
-    mPlate.color.copy(on ? DARK_PLATE : PLATE);
+    const mats = on ? dark : normal;
+    for (const k in mats) for (const m of skinMeshes[k]) m.material = mats[k];
   }
 
   // 每格呼叫：動作參數 0..1 慢慢衰減
@@ -137,22 +157,22 @@ export function createCrack(accentHex, gradientMap) {
   const accent = new THREE.Color(accentHex);
   const dark = new THREE.MeshToonMaterial({ color: '#2b2b2b', gradientMap });
   const glow = new THREE.MeshBasicMaterial({ color: accent });
-  const pit = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 0.6, 7), dark);
+  const pit = new THREE.Mesh(cylinder(9, 9, 0.6, 7), dark);
   pit.position.y = 1;
   g.add(pit);
-  const lava = new THREE.Mesh(new THREE.CylinderGeometry(6, 6, 0.8, 7), glow);
+  const lava = new THREE.Mesh(cylinder(6, 6, 0.8, 7), glow);
   lava.position.y = 1.2;
   g.add(lava);
   const shards = [];
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2 + Math.random() * 0.4, h = 5 + Math.random() * 8;
-    const s = new THREE.Mesh(new THREE.ConeGeometry(2, h, 4), dark);
+    const s = new THREE.Mesh(new THREE.ConeGeometry(2, h, 4), dark); // 高度是亂數，不共用
     s.position.set(Math.cos(a) * 9, h / 2, Math.sin(a) * 9);
     s.rotation.set(Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4);
     g.add(s);
     shards.push(s);
   }
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(3, 5, 120, 16, 1, true), new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  const beam = new THREE.Mesh(cylinder(3, 5, 120, 16, 1, true), new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
   beam.position.y = 60;
   beam.layers.set(LAYER_FX);
   g.add(beam);

@@ -1,6 +1,6 @@
 // 快照爬蟲：node test/snapshot.test.js
 const assert = require('assert');
-process.env.REQUEST_GAP_MS = '0';
+process.env.REQUEST_GAP_MS = '1';
 const T = 1764493200000; // 2025-11-30 17:00 台灣時間
 const art = `/bbs/Gossiping/M.${T / 1000 - 600}.A.1B2.html`;
 const pages = {
@@ -29,5 +29,45 @@ const { snapshot, pushTime } = require('../server/snapshot');
   // 同一分鐘的兩則推文被攤開，時間遞增
   assert.ok(s.events[1].time < s.events[2].time && s.events[2].time < T);
   for (const e of s.events) for (const k of ['type', 'board', 'user', 'text', 'title', 'post', 'pushes', 'time', 'id']) assert.ok(k in e, k);
+
+  // 並行：第一板卡住時其他板照抓；最熱的先抓；輸出順序仍照看板名單；一板壞掉只重試一次、不影響其他板
+  const names = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+  const calls = [];
+  let cur = 0, max = 0, open;
+  const blocked = new Promise((r) => (open = r));
+  const client = {
+    fetchHotBoards: async () => names.map((name, i) => ({ name, nuser: i, cls: '', title: '' })),
+    fetchIndex: async (b) => {
+      calls.push(b);
+      max = Math.max(max, ++cur);
+      if (b === 'G') await blocked;
+      if (calls.length === 8) open(); // 其他 6 板（含 C 的重試）都開抓了才放行 G；循序執行的話會卡死
+      await new Promise((r) => setTimeout(r, 5));
+      cur--;
+      if (b === 'C') throw new Error('壞板');
+      return [{ url: '/' + b, title: b, author: 'a', nrec: '', time: T }];
+    },
+    fetchPushes: async () => [{ user: 'u', tag: '推', content: 'x', when: '11/30 17:00' }],
+  };
+  const logs = [];
+  const giveUp = new Promise((_, rej) => setTimeout(() => rej(new Error('卡死：沒有並行')), 5000).unref());
+  const run = (c) => snapshot({ now: T, windowMin: 30, boards: [], log: (m) => logs.push(m), client: c, retryDelayMs: 0 });
+  const s2 = await Promise.race([run(client), giveUp]);
+  assert.deepStrictEqual(calls.slice(0, 5), ['G', 'F', 'E', 'D', 'C']);
+  assert.strictEqual(max, 5);
+  assert.strictEqual(calls.filter((b) => b === 'C').length, 2);
+  assert.strictEqual(logs.length, 1);
+  assert.deepStrictEqual(s2.boards.map((b) => b.name), names);
+  assert.deepStrictEqual(s2.posts.map((p) => p.board), ['A', 'B', 'D', 'E', 'F', 'G']);
+  assert.deepStrictEqual(s2.events.map((e) => e.board + e.type), ['A', 'B', 'D', 'E', 'F', 'G'].flatMap((b) => [b + 'post', b + 'push']));
+  assert.deepStrictEqual(Object.keys(s2), ['mode', 'generatedAt', 'windowMin', 'boards', 'posts', 'events']);
+
+  // 抓推文失敗後重試：同一板的文章不會重複；重試也失敗時保留已抓到的文章（跟以前一樣）
+  let n = 0;
+  const one = { ...client, fetchHotBoards: async () => [{ name: 'A', nuser: 1 }, { name: 'B', nuser: 1 }], fetchIndex: async (b) => [{ url: '/' + b, title: b, author: 'a', nrec: '', time: T }] };
+  const s3 = await run({ ...one, fetchPushes: async (u) => { if (u === '/A') { n++; throw new Error('x'); } return []; } });
+  assert.strictEqual(n, 2);
+  assert.deepStrictEqual(s3.posts.map((p) => p.post), ['/A', '/B']);
+  await assert.rejects(run({ ...one, fetchIndex: async () => { throw new Error('x'); } }), /所有看板都抓不到/);
   console.log('全部通過 ✓');
 })().catch((e) => { console.error(e); process.exit(1); });
