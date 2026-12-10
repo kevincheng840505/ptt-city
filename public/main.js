@@ -5,6 +5,7 @@ import { OrbitControls } from 'three/addons/OrbitControls.js';
 import { DEMO_BOARDS, createDemo } from './demo.js';
 import { createKaiju, postUrl, cleanTitle } from './kaiju.js';
 import { createComic, toonGradient, LAYER_FX } from './comicfx.js';
+import { QUALITY, createQualityMonitor, createPhotoQueue, nextMode } from './quality.js';
 import { buildCity, districtCenter } from './city.js';
 import { createBeast, createCrack, createCrowd } from './beast.js';
 
@@ -15,7 +16,7 @@ const rand = (a, b) => a + Math.random() * (b - a);
 
 // ---------- 場景 ----------
 const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true });
-renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+renderer.setPixelRatio(Math.min(QUALITY.high.pixelRatio, devicePixelRatio));
 renderer.setSize(innerWidth, innerHeight);
 $('app').appendChild(renderer.domElement);
 const comic = createComic(renderer);
@@ -320,18 +321,36 @@ controls.addEventListener('end', () => { director.manualUntil = now() + 15e3; di
 function setDirUi() { $('dirBtn').textContent = director.on ? '🎥 導播：開' : '🎥 導播：關'; $('dirBtn').classList.toggle('on', director.on); }
 $('dirBtn').onclick = () => { director.on = !director.on; director.manualUntil = 0; setDirUi(); };
 
+// ---------- 畫質：太卡自動降，也可以手動選 ----------
+const quality = createQualityMonitor(localStorage.getItem('pttQuality'));
+const QUALITY_NAME = { auto: '自動', high: '高', medium: '中', low: '低' };
+let appliedLevel = 'high';
+function applyQuality() {
+  const { mode, level } = quality;
+  if (level !== appliedLevel) {
+    appliedLevel = level;
+    renderer.setPixelRatio(Math.min(QUALITY[level].pixelRatio, devicePixelRatio));
+    comic.setQuality(level);
+  }
+  const text = `畫質：${QUALITY_NAME[mode]}${mode === 'auto' ? `（${QUALITY_NAME[level]}）` : ''}`;
+  if ($('qualityBtn').textContent !== text) $('qualityBtn').textContent = text;
+}
+$('qualityBtn').onclick = () => {
+  quality.setMode(nextMode(quality.mode));
+  localStorage.setItem('pttQuality', quality.mode);
+};
+
 // ---------- 整點漫畫戰報：精彩時刻自動拍照 ----------
 const shots = new Map(); // `${kind}:${id}` → dataURL
-const photos = [];
+const photos = createPhotoQueue();
 const photoCam = new THREE.PerspectiveCamera(34, 3 / 4, 5, 3000);
 photoCam.layers.enable(LAYER_FX);
-function photo(key, v, zoom = 1, other = null) { if (photos.length < 4) photos.push({ key, v, zoom, other }); }
+function photo(key, v, zoom = 1, other = null) { photos.push({ key, v, zoom, other }, performance.now()); }
 const snap = document.createElement('canvas');
 snap.width = 360; snap.height = 480;
 function takePhotos() {
-  if (!photos.length) return;
-  const p = photos.shift();
-  if (!p.v || !views.has(p.v.m.id)) return;
+  const p = photos.next(performance.now(), quality.busy, (x) => x.v && views.get(x.v.m.id) === x.v);
+  if (!p) return;
   const c = p.v.pos.clone();
   if (p.other) c.add(p.other.pos).multiplyScalar(0.5);
   const reach = (p.other ? p.v.pos.distanceTo(p.other.pos) * 1.2 : 0) + 110 * Math.max(0.5, p.v.scale) + 60;
@@ -526,7 +545,10 @@ let acc = 0, slow = 0;
 const hp = new THREE.Vector3();
 function frame() {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.1, clock.getDelta());
+  const rawDt = clock.getDelta();
+  const dt = Math.min(0.1, rawDt);
+  quality.frame(rawDt * 1000);
+  applyQuality();
   const t = now();
   if (world) {
     // 事件依數量調整消化速度：平常一則一則演，湧入時加快
